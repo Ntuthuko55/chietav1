@@ -34,7 +34,11 @@ def database_engine_config(value: str) -> tuple[str, dict[str, object]]:
     url = make_url(normalize_database_url(value))
     query = dict(url.query)
     sslmode = str(query.pop("sslmode", "")).lower()
-    connect_timeout = query.pop("connect_timeout", 5)
+    # pg8000 applies ``timeout`` to socket reads as well as connection setup.
+    # A short PostgreSQL URL connect_timeout therefore must not become a
+    # five-second ceiling for every query response.
+    connect_timeout = query.pop("connect_timeout", 30)
+    socket_timeout = max(int(connect_timeout), 30)
     query.pop("prepare_threshold", None)
     local_hosts = {"localhost", "127.0.0.1", "::1"}
     remote = bool(url.host and unquote(url.host).lower() not in local_hosts)
@@ -42,7 +46,7 @@ def database_engine_config(value: str) -> tuple[str, dict[str, object]]:
         raise ValueError("Remote PostgreSQL connections must use verified TLS")
     require_tls = remote or sslmode in {"require", "verify-ca", "verify-full"}
     normalized = url.set(query=query).render_as_string(hide_password=False)
-    return normalized, {"timeout": int(connect_timeout), "ssl_context": require_tls}
+    return normalized, {"timeout": socket_timeout, "ssl_context": require_tls}
 
 
 @lru_cache(maxsize=1)

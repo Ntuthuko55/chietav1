@@ -41,7 +41,7 @@ def test_database_engine_requires_verified_tls_for_remote_hosts() -> None:
 
     url, options = database_engine_config("postgresql://unit:secret@db.example.test:5432/chieta")
     assert make_url(url).drivername == "postgresql+pg8000"
-    assert options == {"timeout": 5, "ssl_context": True}
+    assert options == {"timeout": 30, "ssl_context": True}
     engine = create_engine(url, connect_args=options)
     assert engine.dialect.driver == "pg8000"
     engine.dispose()
@@ -49,6 +49,10 @@ def test_database_engine_requires_verified_tls_for_remote_hosts() -> None:
         "postgresql://unit:secret@127.0.0.1:5433/chieta?sslmode=disable"
     )
     assert local_options["ssl_context"] is False
+    _, extended_options = database_engine_config(
+        "postgresql://unit:secret@db.example.test:5432/chieta?connect_timeout=45"
+    )
+    assert extended_options["timeout"] == 45
     with pytest.raises(ValueError, match="verified TLS"):
         database_engine_config(
             "postgresql://unit:secret@db.example.test:5432/chieta?sslmode=disable"

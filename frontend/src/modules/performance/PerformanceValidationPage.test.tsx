@@ -94,6 +94,17 @@ beforeEach(() => {
 });
 
 describe('APP validation workspace', () => {
+  it('does not show loading messages for unselected datasets or runs', async () => {
+    vi.mocked(performanceRequest).mockResolvedValueOnce([]);
+    renderPage();
+
+    expect(
+      await screen.findByText('No approved datasets are available for your account.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Loading workbook versions…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading saved validation results…')).not.toBeInTheDocument();
+  });
+
   it('uses values returned by the saved validation run', async () => {
     render(
       <ValidationSummaryCards
