@@ -1,0 +1,1 @@
+"""Data catalogue module placeholder."""

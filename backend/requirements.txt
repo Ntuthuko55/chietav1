@@ -1,0 +1,16 @@
+fastapi==0.165.0
+pydantic==2.12.4
+pydantic-settings==2.16.3
+starlette==1.10.0
+uvicorn[standard]==0.38.0
+SQLAlchemy==2.1.9
+alembic==1.20.1
+pg8000==1.31.7
+Authlib==1.9.10
+pwdlib[argon2]==0.4.2
+pyotp==2.12.2
+qrcode==8.2
+cryptography==50.0.2
+itsdangerous==2.2.0
+openpyxl==3.1.5
+boto3==1.44.15

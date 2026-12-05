@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17.6
+    environment:
+      POSTGRES_DB: chieta
+      POSTGRES_USER: chieta
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:?set LOCAL_POSTGRES_PASSWORD in your shell}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - chieta-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chieta -d chieta"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  chieta-postgres-data:

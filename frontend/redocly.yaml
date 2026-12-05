@@ -1,0 +1,6 @@
+extends:
+  - minimal
+rules:
+  operation-4xx-response: off
+  operation-operationId-url-safe: off
+  security-defined: off

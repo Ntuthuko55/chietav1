@@ -1,0 +1,116 @@
+.ds-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-12);
+  inline-size: min(100%, var(--content-max));
+  margin-inline: auto;
+}
+
+.ds-grid-item {
+  grid-column: span var(--span-mobile, 4);
+  min-inline-size: 0;
+}
+
+.ds-page-template {
+  display: grid;
+  gap: var(--space-12);
+  inline-size: min(100%, var(--content-max));
+  margin-inline: auto;
+  min-inline-size: 0;
+  padding: var(--space-12);
+}
+
+.ds-template-header,
+.ds-template-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+.ds-template-header > * {
+  min-inline-size: 0;
+}
+
+.ds-template-kpis,
+.ds-template-panels,
+.ds-template-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.ds-template-kpis > *,
+.ds-template-panels > *,
+.ds-template-panes > * {
+  min-inline-size: 0;
+}
+
+.ds-focus-layout {
+  gap: 0;
+}
+.ds-focus-content {
+  display: grid;
+  align-content: center;
+  padding: var(--space-20);
+  min-inline-size: 0;
+}
+.ds-focus-aside {
+  display: grid;
+  align-content: center;
+  min-inline-size: 0;
+  padding: var(--space-20);
+  border-radius: var(--radius-card);
+  background: var(--colour-sidebar);
+  color: var(--colour-sidebar-text);
+}
+
+@media (min-width: 481px) {
+  .ds-template-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .ds-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .ds-grid-item {
+    grid-column: span var(--span-tablet, 8);
+  }
+  .ds-page-template {
+    padding: var(--space-16);
+  }
+  .ds-workspace-layout .ds-template-panes {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .ds-wizard-layout .ds-template-with-help {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .ds-focus-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .ds-template-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .ds-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .ds-grid-item {
+    grid-column: span var(--span-desktop, 12);
+  }
+  .ds-template-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ds-editor-layout .ds-template-panes {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 7fr) minmax(0, 3fr);
+  }
+}

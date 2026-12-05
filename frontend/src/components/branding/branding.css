@@ -1,0 +1,23 @@
+.chieta-logo {
+  display: block;
+  inline-size: 11rem;
+  max-inline-size: 100%;
+  flex: none;
+  padding: var(--space-8);
+  border-radius: var(--radius-input);
+  background: var(--colour-brand-logo-surface);
+}
+.chieta-logo img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  object-fit: contain;
+}
+.chieta-logo--sidebar {
+  inline-size: 10rem;
+}
+@media (768px <= width < 1024px) {
+  .chieta-logo--sidebar {
+    inline-size: 3rem;
+  }
+}

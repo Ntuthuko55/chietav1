@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chieta-data-lab-api"
+version = "0.2.0"
+description = "Identity, governed catalogue and controlled ingestion foundations for CHIETA Data Lab"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "fastapi==0.165.0",
+  "pydantic==2.12.4",
+  "pydantic-settings==2.16.3",
+  "starlette==1.10.0",
+  "uvicorn[standard]==0.38.0",
+  "SQLAlchemy==2.1.9",
+  "alembic==1.20.1",
+  "pg8000==1.31.7",
+  "Authlib==1.9.10",
+  "pwdlib[argon2]==0.4.2",
+  "pyotp==2.12.2",
+  "qrcode==8.2",
+  "cryptography==50.0.2",
+  "itsdangerous==2.2.0",
+  "openpyxl==3.1.5",
+  "boto3==1.44.15",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx==0.28.1",
+  "pip-audit==2.9.0",
+  "pytest==9.2.0",
+  "pytest-cov==7.0.0",
+  "ruff==0.14.5",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["integration: exercises an isolated local PostgreSQL database"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

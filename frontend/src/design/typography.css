@@ -1,0 +1,86 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+
+:root {
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'DejaVu Sans Mono', monospace;
+  --type-display: 800 2rem / 2.5rem var(--font-sans);
+  --type-h1: 750 1.25rem / 1.75rem var(--font-sans);
+  --type-h2: 700 0.9375rem / 1.375rem var(--font-sans);
+  --type-kpi: 750 1.4375rem / 1.75rem var(--font-sans);
+  --type-body: 400 0.8125rem / 1.25rem var(--font-sans);
+  --type-label: 600 0.6875rem / 1rem var(--font-sans);
+  --type-caption: 400 0.6875rem / 1rem var(--font-sans);
+  --type-mono: 400 0.75rem / 1.125rem var(--font-mono);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--colour-background);
+  color: var(--colour-text);
+  font: var(--type-body);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: var(--colour-link);
+}
+
+.ds-type-display {
+  font: var(--type-display);
+}
+.ds-type-h1 {
+  font: var(--type-h1);
+}
+.ds-type-h2 {
+  font: var(--type-h2);
+}
+.ds-type-kpi {
+  font: var(--type-kpi);
+}
+.ds-type-body {
+  font: var(--type-body);
+}
+.ds-type-label {
+  font: var(--type-label);
+}
+.ds-type-caption {
+  font: var(--type-caption);
+}
+.ds-type-mono {
+  font: var(--type-mono);
+}
+.ds-tabular,
+.ds-type-kpi {
+  font-variant-numeric: tabular-nums;
+}
+
+code,
+kbd,
+pre {
+  font: var(--type-mono);
+}
+
+.ds-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

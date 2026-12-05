@@ -1,0 +1,52 @@
+.ds-chart {
+  display: grid;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.ds-chart p {
+  margin: 0;
+  color: var(--colour-muted);
+}
+.ds-chart-plot {
+  inline-size: 100%;
+  block-size: min(20rem, 55dvh);
+  min-block-size: 10rem;
+}
+.ds-chart summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ds-chart th[scope='row'] {
+  position: static;
+  padding-block: var(--space-8);
+  vertical-align: middle;
+}
+.ds-chart th[scope='col'] {
+  padding-block: var(--space-8);
+}
+.ds-chart table {
+  margin-block-start: var(--space-8);
+}
+
+@media (max-width: 767px) {
+  .ds-chart .ds-table {
+    display: table;
+  }
+  .ds-chart .ds-table thead {
+    display: table-header-group;
+  }
+  .ds-chart .ds-table tbody {
+    display: table-row-group;
+  }
+  .ds-chart .ds-table tr {
+    display: table-row;
+    border: 0;
+  }
+  .ds-chart .ds-table thead th:not(:has(button)),
+  .ds-chart .ds-table tbody td {
+    display: table-cell;
+    padding-inline: var(--space-8);
+  }
+}

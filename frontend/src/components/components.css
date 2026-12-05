@@ -1,0 +1,154 @@
+@import './forms/forms.css';
+@import './overlays/overlays.css';
+@import './data-display/data-display.css';
+@import './feedback/feedback.css';
+@import './navigation/navigation.css';
+@import './layout/layout.css';
+@import './charts/charts.css';
+
+.ds-button {
+  --button-background: var(--colour-action-primary);
+  --button-text: var(--colour-on-primary);
+  --button-border: transparent;
+  --button-hover: var(--colour-action-primary-hover);
+  --button-active: var(--colour-action-primary-active);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-block-size: var(--control-size);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: var(--space-4) var(--space-12);
+  border: var(--border-width) solid var(--button-border);
+  border-radius: var(--radius-button);
+  background: var(--button-background);
+  color: var(--button-text);
+  font: 600 0.875rem / 1.25rem var(--font-sans);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--motion-menu) ease-out;
+}
+
+.ds-button[data-size='small'] {
+  min-block-size: var(--control-small);
+  padding-inline: var(--space-8);
+  font: var(--type-body);
+  font-weight: 600;
+}
+
+.ds-button[data-variant='gold'] {
+  --button-background: var(--colour-action-gold);
+  --button-text: var(--colour-on-gold);
+  --button-hover: var(--gold-300);
+  --button-active: var(--gold-300);
+}
+
+.ds-button[data-variant='secondary'] {
+  --button-background: var(--colour-action-secondary);
+  --button-text: var(--colour-on-secondary);
+  --button-border: var(--colour-border-strong);
+  --button-hover: var(--colour-selected);
+  --button-active: var(--colour-selected);
+}
+
+.ds-button[data-variant='ghost'] {
+  --button-background: transparent;
+  --button-text: var(--colour-on-secondary);
+  --button-hover: var(--colour-selected);
+  --button-active: var(--colour-selected);
+}
+
+.ds-button[data-variant='danger'] {
+  --button-background: var(--colour-action-danger);
+  --button-text: var(--colour-on-danger);
+  --button-hover: color-mix(in srgb, var(--colour-action-danger), black 12%);
+  --button-active: color-mix(in srgb, var(--colour-action-danger), black 20%);
+}
+
+.ds-button:not(:disabled, [aria-disabled='true']):hover {
+  background: var(--button-hover);
+}
+.ds-button:not(:disabled, [aria-disabled='true']):active {
+  background: var(--button-active);
+}
+
+.ds-button:disabled,
+.ds-button[aria-disabled='true'] {
+  background: var(--colour-disabled);
+  border-color: transparent;
+  color: var(--colour-disabled-text);
+  cursor: default;
+}
+
+.ds-button > svg,
+.ds-button > span:has(> svg) {
+  flex: 0 0 auto;
+}
+.ds-icon-button {
+  min-inline-size: var(--control-size);
+  padding: var(--space-4);
+}
+.ds-icon-button[data-size='small'] {
+  min-inline-size: var(--control-small);
+  padding: var(--space-4);
+}
+.ds-icon-button > span {
+  display: inline-flex;
+}
+.ds-disabled-explanation {
+  display: inline-flex;
+  border-radius: var(--radius-button);
+}
+.ds-disabled-explanation button {
+  pointer-events: none;
+}
+
+[data-tone='success'] {
+  --tone-marker: var(--robot-achieved);
+  --tone-bg: var(--robot-achieved-bg);
+  --tone-text: var(--robot-achieved-text);
+}
+
+[data-tone='warning'] {
+  --tone-marker: var(--robot-below-target);
+  --tone-bg: var(--robot-below-target-bg);
+  --tone-text: var(--robot-below-target-text);
+}
+
+[data-tone='error'] {
+  --tone-marker: var(--robot-nil-achievement);
+  --tone-bg: var(--robot-nil-achievement-bg);
+  --tone-text: var(--robot-nil-achievement-text);
+}
+
+[data-tone='info'] {
+  --tone-marker: var(--robot-future-target);
+  --tone-bg: var(--robot-future-target-bg);
+  --tone-text: var(--robot-future-target-text);
+}
+
+[data-tone='ahead'] {
+  --tone-marker: var(--teal-600);
+  --tone-bg: var(--flag-teal-bg);
+  --tone-text: var(--flag-teal-text);
+}
+
+[data-tone='accent'] {
+  --tone-marker: var(--gold-500);
+  --tone-bg: var(--gold-50);
+  --tone-text: var(--robot-below-target-text);
+}
+
+[data-tone='neutral'] {
+  --tone-marker: var(--colour-border-strong);
+  --tone-bg: var(--colour-surface-muted);
+  --tone-text: var(--colour-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-button {
+    transition: none;
+  }
+}

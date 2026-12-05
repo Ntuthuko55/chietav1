@@ -1,0 +1,34 @@
+# Environment overrides and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node and browser tooling
+node_modules/
+.npm-cache/
+dist/
+storybook-static/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Python tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.pip-audit-cache/
+.coverage
+
+# Local work and datasets
+.DS_Store
+Thumbs.db
+.phase1-review/
+*.log
+data/**
+!data/*/
+!data/*/.gitkeep

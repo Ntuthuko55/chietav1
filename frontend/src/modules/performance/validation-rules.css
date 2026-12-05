@@ -1,0 +1,150 @@
+.app-rule-set-fields,
+.app-rule-controls,
+.app-rule-test-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.validation-rules-page .app-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.validation-rules-page .app-summary-grid article {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius-card);
+  background: var(--colour-surface);
+}
+
+.validation-rules-page .app-summary-grid span {
+  color: var(--colour-text-secondary);
+  font-size: 0.8rem;
+}
+
+.validation-rules-page .app-summary-grid strong {
+  color: var(--colour-heading);
+  font-size: 1.4rem;
+}
+
+.app-rule-list {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.app-rule-card {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius-card);
+  background: var(--colour-surface-muted);
+}
+
+.app-rule-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.app-rule-heading p {
+  margin: 0.35rem 0;
+  color: var(--colour-text-secondary);
+}
+
+.app-rule-heading small,
+.app-rule-code {
+  color: var(--colour-muted);
+  font-size: 0.78rem;
+}
+
+.app-rule-code {
+  color: var(--colour-heading);
+  font-weight: 800;
+}
+
+.app-rule-controls {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+}
+
+.app-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.7rem;
+  color: var(--colour-text);
+  font-size: 0.9rem;
+}
+
+.app-checkbox input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--purple-700);
+}
+
+.app-rule-test-controls {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.app-rule-test-result {
+  padding: 1rem;
+  border-inline-start: 4px solid var(--gold-500);
+  background: var(--colour-surface-muted);
+}
+
+.app-rule-test-result h3 {
+  margin-top: 0;
+}
+
+.app-rule-test-result ul {
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.app-rule-card pre {
+  max-width: 34rem;
+  overflow: auto;
+  padding: 0.65rem;
+  border-radius: var(--radius-input);
+  background: var(--colour-surface);
+  font: 0.75rem / 1.45 var(--font-mono);
+}
+
+.app-rule-card details > summary {
+  color: var(--colour-link);
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 900px) {
+  .app-rule-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .validation-rules-page .app-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .app-rule-set-fields,
+  .app-rule-controls,
+  .app-rule-test-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-rule-heading {
+    flex-direction: column;
+  }
+
+  .validation-rules-page .app-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
