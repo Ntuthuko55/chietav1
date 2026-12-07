@@ -584,7 +584,10 @@ class IngestionJob(Base):
 
 class IngestionFinding(Base):
     __tablename__ = "ingestion_findings"
-    __table_args__ = (Index("ix_ingestion_findings_version", "dataset_version_id", "severity"),)
+    __table_args__ = (
+        Index("ix_ingestion_findings_version", "dataset_version_id", "severity"),
+        Index("ix_ingestion_findings_status_created", "status", "created_at"),
+    )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     upload_session_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("upload_sessions.id", ondelete="CASCADE")
@@ -603,4 +606,9 @@ class IngestionFinding(Base):
     severity: Mapped[str] = mapped_column(String(16))
     message: Mapped[str] = mapped_column(Text)
     details: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(24), default="open", server_default="open")
+    assigned_to: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolution_comment: Mapped[str] = mapped_column(Text, default="", server_default="")
+    resolved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

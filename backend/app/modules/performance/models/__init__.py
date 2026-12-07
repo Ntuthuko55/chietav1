@@ -16,6 +16,9 @@ from app.modules.performance.models.entities import (
     AppValidationRuleResult,
     AppValidationRuleSet,
     AppValidationRun,
+    PerformanceClassificationHistory,
+    PerformanceClassificationRule,
+    PerformanceRuleSet,
 )
 
 __all__ = [
@@ -34,4 +37,7 @@ __all__ = [
     "AppValidationRuleResult",
     "AppValidationRuleSet",
     "AppValidationRun",
+    "PerformanceClassificationHistory",
+    "PerformanceClassificationRule",
+    "PerformanceRuleSet",
 ]

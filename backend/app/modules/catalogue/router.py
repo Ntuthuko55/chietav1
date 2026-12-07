@@ -617,7 +617,7 @@ def create_mapping_template_version(
 def list_dataset_owners(actor: OnboardedActor, db: DbSession) -> list[dict[str, str]]:
     _require(actor, "datasets:upload")
     return [
-        {"id": user.id, "display_name": user.display_name, "email": user.email}
+        {"id": str(user.id), "display_name": user.display_name, "email": user.email}
         for user in db.scalars(
             select(User)
             .join(UserRole, UserRole.user_id == User.id)

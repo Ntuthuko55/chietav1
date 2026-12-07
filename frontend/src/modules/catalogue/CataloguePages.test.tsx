@@ -100,13 +100,13 @@ describe('Catalogue navigation', () => {
     );
     await user.click(schema);
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('tab', { name: 'Quality profile', selected: true })).toHaveFocus();
+    expect(await screen.findByRole('tab', { name: 'Quality profile', selected: true })).toHaveFocus();
     expect(screen.getByRole('tabpanel', { name: 'Quality profile' })).toHaveTextContent(
       'Business validation not yet assessed.',
     );
     expect(screen.getByLabelText('Current route')).toHaveTextContent('?tab=quality');
     await user.keyboard('{Home}');
-    expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toHaveFocus();
+    expect(await screen.findByRole('tab', { name: 'Overview', selected: true })).toHaveFocus();
     await user.click(screen.getByRole('tab', { name: 'Access conditions' }));
     expect(screen.getByRole('tabpanel', { name: 'Access conditions' })).toHaveTextContent(
       'Synthetic aggregates only',
@@ -117,6 +117,136 @@ describe('Catalogue navigation', () => {
 });
 
 describe('Upload draft editing', () => {
+  it('keeps a selected canonical field when mapping a profiled upload column', async () => {
+    const template = {
+      id: 'synthetic-app-template',
+      code: 'synthetic_app',
+      name: 'Synthetic APP mapping',
+      version: 2,
+      fields: [
+        {
+          canonical_field: 'period_target',
+          aliases: [],
+          expected_type: 'number',
+          required: true,
+          position: 1,
+        },
+      ],
+    };
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 3,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [
+            {
+              worksheet_name: 'Programme 1',
+              worksheet_index: 0,
+              header_row: 1,
+              record_count: 1,
+              blank_rows: 0,
+              column_count: 1,
+              excel_error_count: 0,
+              columns: [
+                {
+                  position: 0,
+                  original_name: 'Q1 Target',
+                  canonical_field_name: null,
+                  inferred_type: 'integer',
+                  total_records: 1,
+                  missing_values: 0,
+                  missing_percent: 0,
+                  distinct_count: 1,
+                  duplicate_values: 0,
+                  minimum_value: null,
+                  maximum_value: null,
+                  numeric_mean: null,
+                  numeric_median: null,
+                  sensitivity: 'internal',
+                  treatment: 'none',
+                  sensitivity_suggestions: [],
+                  profiling_flags: [],
+                  formula_count: 0,
+                },
+              ],
+            },
+          ],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 1,
+          excel_error_count: 0,
+          structural_status: 'passed',
+        },
+      },
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) => {
+      if (path === '/uploads/synthetic-upload') return upload;
+      if (path === '/mapping-templates') return [template];
+      if (path.startsWith('/uploads/synthetic-upload/mapping-suggestions'))
+        return { sheets: [{ worksheet_index: 0, mappings: [] }] };
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=3');
+
+    await user.selectOptions(await screen.findByLabelText('Mapping template'), template.id);
+    const mapping = await screen.findByRole('combobox', { name: 'Map Q1 Target' });
+    await user.selectOptions(mapping, 'period_target');
+
+    expect(mapping).toHaveValue('period_target');
+  });
+
+  it('updates worksheet selection without reading the event after the handler returns', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'scanned',
+      current_step: 2,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [
+        {
+          id: 'synthetic-worksheet',
+          sheet_name: 'Synthetic data',
+          sheet_index: 0,
+          selected: false,
+          hidden: false,
+          row_count: 2,
+          column_count: 2,
+          header_row: 1,
+          merged_cell_count: 0,
+          formula_count: 0,
+          processing_status: 'ready',
+        },
+      ],
+      draft_data: {},
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) =>
+      path === '/uploads/synthetic-upload' ? upload : [],
+    );
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=2');
+
+    const worksheet = await screen.findByRole('checkbox');
+    await user.click(worksheet);
+    expect(worksheet).toBeChecked();
+    await user.click(worksheet);
+    expect(worksheet).not.toBeChecked();
+  });
+
   it('preserves unsaved access fields when scanned evidence refreshes the upload', async () => {
     const upload = {
       id: 'synthetic-upload',

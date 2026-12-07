@@ -1,0 +1,18 @@
+.predictive-page { display: grid; gap: var(--space-16); padding: var(--space-24); color: var(--colour-text); }
+.predictive-page > h1 { margin: 0; color: var(--colour-heading); }
+.predictive-page > p { max-width: 78ch; margin: 0; }
+.predictive-page label { display: grid; gap: var(--space-4); min-inline-size: 12rem; font-weight: 600; }
+.predictive-page select, .predictive-page input { min-block-size: var(--control-size); padding-inline: var(--space-8); border: 1px solid var(--colour-border-strong); border-radius: var(--radius-input); background: var(--colour-surface); color: var(--colour-text); font: inherit; }
+.predictive-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--colour-border); border-radius: var(--radius-card); background: var(--colour-surface); }
+.predictive-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-12); }
+.predictive-card { display: grid; gap: var(--space-8); padding: var(--space-16); border: 1px solid var(--colour-border); border-radius: var(--radius-card); background: var(--colour-surface); }
+.predictive-kpis .predictive-card strong { font-size: 1.75rem; color: var(--colour-heading); }
+.predictive-list { display: grid; gap: var(--space-12); }
+.predictive-page .ds-table-scroll { max-inline-size: 100%; overflow: auto; }
+.predictive-page .ds-table { inline-size: 100%; border-collapse: collapse; }
+.predictive-page .ds-table th, .predictive-page .ds-table td { padding: var(--space-8); text-align: start; border-block-end: 1px solid var(--colour-border); }
+.predictive-page .ds-table thead { background: var(--colour-surface-muted); }
+.predictive-chart { padding: var(--space-16); border: 1px solid var(--colour-border); border-radius: var(--radius-card); background: var(--colour-surface); }
+.predictive-chart-plot { inline-size: 100%; min-block-size: 22rem; }
+.predictive-page a { color: var(--colour-action-primary); text-decoration-thickness: .08em; text-underline-offset: .15em; }
+@media (max-width: 640px) { .predictive-page { padding: var(--space-12); } .predictive-filters { align-items: stretch; } .predictive-page label { min-inline-size: 100%; } }

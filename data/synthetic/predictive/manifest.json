@@ -1,0 +1,66 @@
+{
+  "dataset": "CHIETA Phase 8 forecast demo",
+  "data_origin": "SYNTHETIC",
+  "purpose": "Development and demonstration only",
+  "calendar_note": "Use only when these year and quarter codes exist in the configured local test database calendar.",
+  "files": [
+    {
+      "path": "data\\synthetic\\predictive\\synthetic_forecast_2025-26_q1.xlsx",
+      "financial_year": "2025/26",
+      "reporting_period": "Q1",
+      "sha256": "e78576c07de256993441d58fa67b6bb56bd2bbd36d3dd99dd42c2b82080594a1"
+    },
+    {
+      "path": "data\\synthetic\\predictive\\synthetic_forecast_2025-26_q2.xlsx",
+      "financial_year": "2025/26",
+      "reporting_period": "Q2",
+      "sha256": "09e3518dfe73b86263a1dc247e4122766de4e309d42fabf8d5a4ab40fe0100c0"
+    },
+    {
+      "path": "data\\synthetic\\predictive\\synthetic_forecast_2025-26_q3.xlsx",
+      "financial_year": "2025/26",
+      "reporting_period": "Q3",
+      "sha256": "5caae421db5116c871177f458d936fff7a3532c14ffe8761a54f40b5c8b2e7d4"
+    },
+    {
+      "path": "data\\synthetic\\predictive\\synthetic_forecast_2025-26_q4.xlsx",
+      "financial_year": "2025/26",
+      "reporting_period": "Q4",
+      "sha256": "3db132e432bd374f2e4cb6d6c1c703483dee6af9c69f9cb51e32bcb45c69d56b"
+    },
+    {
+      "path": "data\\synthetic\\predictive\\synthetic_forecast_2026-27_q1.xlsx",
+      "financial_year": "2026/27",
+      "reporting_period": "Q1",
+      "sha256": "ec205a3752a2c48cad8dc46f89a548b37a66dcf3359a5a96bff4d5889737b6be"
+    },
+    {
+      "path": "data\\synthetic\\predictive\\synthetic_forecast_2026-27_q2.xlsx",
+      "financial_year": "2026/27",
+      "reporting_period": "Q2",
+      "sha256": "f979a65f931cbad99606b1a9f8c36e18e979bf8b1eb99d7964dde89a5258dc1d"
+    },
+    {
+      "path": "data\\synthetic\\predictive\\synthetic_forecast_2026-27_q3.xlsx",
+      "financial_year": "2026/27",
+      "reporting_period": "Q3",
+      "sha256": "bbfde2c360ac8a809ac62ca9f1eb3c8cc3f33b4c533704611425f5a1bff42802"
+    },
+    {
+      "path": "data\\synthetic\\predictive\\synthetic_forecast_2026-27_q4.xlsx",
+      "financial_year": "2026/27",
+      "reporting_period": "Q4",
+      "sha256": "ec4558fb2fe99c1e9178a5e01ab4592ec66b803852737cd0df17c92fa7b92a64"
+    }
+  ],
+  "indicators": [
+    "SYN-001",
+    "SYN-002",
+    "SYN-003",
+    "SYN-004",
+    "SYN-005",
+    "SYN-006",
+    "SYN-007",
+    "SYN-008"
+  ]
+}

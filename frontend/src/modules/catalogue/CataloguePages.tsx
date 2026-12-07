@@ -2122,13 +2122,14 @@ export function CatalogueUploadPage() {
                   <input
                     type="checkbox"
                     checked={selectedSheets.includes(sheet.sheet_index)}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked;
                       setSelectedSheets((current) =>
-                        event.currentTarget.checked
+                        checked
                           ? [...current, sheet.sheet_index]
                           : current.filter((index) => index !== sheet.sheet_index),
-                      )
-                    }
+                      );
+                    }}
                   />
                   <span>
                     <strong>{sheet.sheet_name}</strong>
@@ -2147,12 +2148,13 @@ export function CatalogueUploadPage() {
                     min={1}
                     max={Math.max(sheet.row_count, 1)}
                     value={headerRows[sheet.sheet_index] ?? sheet.header_row ?? 1}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const headerRow = Number(event.currentTarget.value);
                       setHeaderRows((current) => ({
                         ...current,
-                        [sheet.sheet_index]: Number(event.currentTarget.value),
-                      }))
-                    }
+                        [sheet.sheet_index]: headerRow,
+                      }));
+                    }}
                   />
                 </label>
               </article>
@@ -2244,18 +2246,19 @@ export function CatalogueUploadPage() {
                                 aria-label={`Map ${column.original_name}`}
                                 value={draft.mapping.values[key] ?? ''}
                                 disabled={!chosenTemplate}
-                                onChange={(event) =>
+                                onChange={(event) => {
+                                  const canonicalField = event.currentTarget.value;
                                   setDraft((current) => ({
                                     ...current,
                                     mapping: {
                                       ...current.mapping,
                                       values: {
                                         ...current.mapping.values,
-                                        [key]: event.currentTarget.value,
+                                        [key]: canonicalField,
                                       },
                                     },
-                                  }))
-                                }
+                                  }));
+                                }}
                               >
                                 <option value="">Unmapped</option>
                                 {chosenTemplate?.fields.map((field) => (

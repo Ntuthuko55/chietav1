@@ -37,6 +37,9 @@ class StorageService(ABC):
         with source_path.open("rb") as source:
             self.store(source, key)
 
+    @abstractmethod
+    def health_status(self) -> str: ...
+
 
 def _safe_key(key: str) -> PurePosixPath:
     path = PurePosixPath(key)
@@ -104,10 +107,18 @@ class LocalStorageService(StorageService):
         destination.parent.mkdir(parents=True, exist_ok=True)
         os.replace(source, destination)
 
+    def health_status(self) -> str:
+        return (
+            "available"
+            if self.root.is_dir() and os.access(self.root, os.R_OK | os.W_OK)
+            else "unavailable"
+        )
+
 
 class S3StorageService(StorageService):
     def __init__(self) -> None:
         import boto3
+        from botocore.config import Config
 
         settings = get_settings()
         if not settings.s3_bucket or not settings.s3_region:
@@ -116,6 +127,11 @@ class S3StorageService(StorageService):
             "service_name": "s3",
             "region_name": settings.s3_region,
             "endpoint_url": settings.s3_endpoint_url,
+            "config": Config(
+                connect_timeout=3,
+                read_timeout=10,
+                retries={"max_attempts": 2, "mode": "standard"},
+            ),
         }
         if settings.s3_access_key_id and settings.s3_secret_access_key:
             options["aws_access_key_id"] = settings.s3_access_key_id.get_secret_value()
@@ -160,6 +176,13 @@ class S3StorageService(StorageService):
             ServerSideEncryption="AES256",
         )
         self.client.delete_object(Bucket=self.bucket, Key=source)
+
+    def health_status(self) -> str:
+        try:
+            self.client.head_bucket(Bucket=self.bucket)
+        except Exception as exc:
+            raise StorageError("Configured object storage is unavailable") from exc
+        return "available"
 
 
 def get_storage_service() -> StorageService:

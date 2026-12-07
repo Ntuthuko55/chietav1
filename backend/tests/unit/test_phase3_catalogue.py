@@ -12,7 +12,11 @@ from pydantic import ValidationError
 
 from app.models.identity import User
 from app.modules.catalogue.models import Dataset, DatasetAuthorisation, DatasetVersion
-from app.modules.catalogue.router import _mapping_type_errors, _validate_draft_payload
+from app.modules.catalogue.router import (
+    _mapping_type_errors,
+    _validate_draft_payload,
+    list_dataset_owners,
+)
 from app.modules.catalogue.schemas import MappingTemplateFieldCreate, UploadDraftUpdate
 from app.modules.catalogue.services.file_validation_service import (
     FileValidationError,
@@ -54,6 +58,22 @@ def test_version_history_includes_uploader_and_authorisation_without_crashing(mo
     assert result[0]["authorisation_status"] == "approved"
     assert result[1]["uploaded_by"] is None
     assert result[1]["authorisation_status"] is None
+
+
+def test_dataset_owners_serializes_user_ids_as_strings() -> None:
+    user_id = uuid4()
+    user = User(id=user_id, display_name="Synthetic Data Owner", email="owner@example.test")
+    db = MagicMock()
+    db.scalars.return_value.all.return_value = [user]
+    actor = SimpleNamespace(permissions=["datasets:upload"])
+
+    assert list_dataset_owners(actor, db) == [
+        {
+            "id": str(user_id),
+            "display_name": "Synthetic Data Owner",
+            "email": "owner@example.test",
+        }
+    ]
 
 
 def test_csv_profile_suppresses_sensitive_values_and_streams_aggregates(tmp_path: Path) -> None:
@@ -207,6 +227,7 @@ def test_local_storage_rejects_traversal_and_keeps_objects_under_private_root(
 
 def test_local_storage_handles_long_upload_keys_on_windows(tmp_path: Path) -> None:
     storage = LocalStorageService(tmp_path / "private-storage")
+    assert storage.health_status() == "available"
     digest = hashlib.sha256(b"synthetic workbook").hexdigest()
     key = f"uploads/{'a' * 36}/chunks/00000000/{digest}"
 
@@ -227,6 +248,7 @@ def test_missing_clamav_is_reported_as_unavailable_not_clean(
 
     assert result.status == "unavailable"
     assert result.result == "scanner_not_configured"
+    assert MalwareScanner().health_status() == "not_configured"
 
 
 def test_draft_validation_rejects_server_owned_and_nested_fields() -> None:
