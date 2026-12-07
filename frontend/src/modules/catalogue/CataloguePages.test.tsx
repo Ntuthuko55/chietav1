@@ -100,7 +100,9 @@ describe('Catalogue navigation', () => {
     );
     await user.click(schema);
     await user.keyboard('{ArrowRight}');
-    expect(await screen.findByRole('tab', { name: 'Quality profile', selected: true })).toHaveFocus();
+    expect(
+      await screen.findByRole('tab', { name: 'Quality profile', selected: true }),
+    ).toHaveFocus();
     expect(screen.getByRole('tabpanel', { name: 'Quality profile' })).toHaveTextContent(
       'Business validation not yet assessed.',
     );
@@ -117,6 +119,61 @@ describe('Catalogue navigation', () => {
 });
 
 describe('Upload draft editing', () => {
+  it('saves access-step fields as a server-side draft without submitting', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 4,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 1,
+          excel_error_count: 0,
+          structural_status: 'passed',
+        },
+      },
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) => {
+      if (path === '/uploads/synthetic-upload') return upload;
+      if (path === '/uploads/synthetic-upload/draft') return { saved: true };
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=4');
+
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Dataset name *' }),
+      'Synthetic APP test',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    expect(
+      await screen.findByText('Draft saved. You can return to this upload and continue later.'),
+    ).toBeVisible();
+    expect(catalogueRequest).toHaveBeenCalledWith(
+      '/uploads/synthetic-upload/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          current_step: 4,
+          draft_data: expect.objectContaining({
+            overview: expect.objectContaining({ name: 'Synthetic APP test' }),
+          }),
+        }),
+      }),
+    );
+  });
+
   it('keeps a selected canonical field when mapping a profiled upload column', async () => {
     const template = {
       id: 'synthetic-app-template',
