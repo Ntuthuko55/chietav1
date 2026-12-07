@@ -1,0 +1,3 @@
+# Synthetic forecast source files
+
+These eight XLSX workbooks contain generated demonstration data only. Their `Source Metadata` sheet labels each workbook `SYNTHETIC` and names the financial year and quarter. Upload each workbook through the existing catalogue and approved APP ingestion workflow; do not import these rows directly into operational tables. Configure the same financial years and reporting period codes in an isolated development database first. The synthetic indicators exercise improving, declining, stable, irregular, sparse, above-target, below-target and non-additive histories.

@@ -17,6 +17,7 @@ test-results/
 
 # Python tooling
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -32,3 +33,8 @@ Thumbs.db
 data/**
 !data/*/
 !data/*/.gitkeep
+!data/synthetic/
+!data/synthetic/predictive/
+!data/synthetic/predictive/README.md
+!data/synthetic/predictive/manifest.json
+!data/synthetic/predictive/*.xlsx

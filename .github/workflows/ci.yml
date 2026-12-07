@@ -17,6 +17,20 @@ jobs:
   phase-1:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: chieta_phase10_review
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chieta_phase10_review"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       STORYBOOK_DISABLE_TELEMETRY: '1'
     steps:
@@ -45,6 +59,11 @@ jobs:
           .venv/bin/python -m ruff check .
           .venv/bin/python -m ruff format --check .
           .venv/bin/python -m pytest
+      - name: Phase 10 migrations and PostgreSQL integration checks
+        working-directory: backend
+        env:
+          CHIETA_PHASE10_REVIEW_DATABASE_URL: postgresql+pg8000://postgres:postgres@127.0.0.1:5432/chieta_phase10_review
+        run: .venv/bin/python -m pytest tests/integration/test_phase10_governance.py -q
       - name: Dependency licences
         run: |
           node scripts/check-js-licenses.mjs

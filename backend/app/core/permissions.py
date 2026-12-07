@@ -59,6 +59,11 @@ PERMISSIONS: dict[str, str] = {
     "dashboards:create": "Create dashboards when that module is implemented.",
     "performance:read": "View authorised performance reporting resources.",
     "performance:edit": "Edit performance reporting narratives.",
+    "predictive:read": "View forecast, risk and scenario results.",
+    "predictive:run": "Generate forecasts and risk assessments.",
+    "predictive:scenario": "Create and run hypothetical performance scenarios.",
+    "predictive:insights": "Generate traceable performance insights.",
+    "predictive:export": "Export predictive performance reports.",
     "app.ingest": "Process an eligible authorised APP dataset version.",
     "app.records.read": "Read canonical records for permitted APP datasets.",
     "app.evidence.read": "Read source-cell evidence for permitted APP datasets.",
@@ -84,6 +89,23 @@ PERMISSIONS: dict[str, str] = {
     "experiments:create": "Create supervised experiments when the lab is implemented.",
     "training:read": "View help and training resources.",
     "incidents:report": "Report a data or security incident for review.",
+    "strategic:read": "View strategic management records and oversight dashboards.",
+    "strategic:intervention.create": "Create performance interventions.",
+    "strategic:intervention.manage": "Manage intervention drafts, progress and milestones.",
+    "strategic:action.manage": "Create and manage corrective actions.",
+    "strategic:action.verify": "Review and verify corrective action evidence.",
+    "strategic:plan.manage": "Create, update and review improvement plans.",
+    "strategic:assign": "Assign and reassign management responsibilities.",
+    "strategic:decision.manage": "Create and submit management decisions.",
+    "strategic:approve": "Approve authorised management decisions and workflows.",
+    "strategic:escalation.manage": "Create and resolve performance escalations.",
+    "strategic:effectiveness.assess": "Record intervention effectiveness assessments.",
+    "governance:read": "View governance dashboards and operational evidence.",
+    "governance:quality.manage": "Manage and inspect data quality rules and findings.",
+    "governance:metadata.manage": "Manage enterprise data dictionary metadata.",
+    "governance:integrations.manage": "Manage registered data sources and integrations.",
+    "governance:operations.manage": "Manage governed processing and operational records.",
+    "strategic:export": "Export corrective action and management reports.",
 }
 
 _COMMON = {
@@ -103,9 +125,42 @@ _COMMON = {
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "viewer": frozenset(_COMMON | {"data:view_published", "datasets:view_approved"}),
-    "board": frozenset(_COMMON | {"data:view_published", "performance:read", "reports:review"}),
+    "board": frozenset(
+        _COMMON
+        | {
+            "data:view_published",
+            "performance:read",
+            "predictive:read",
+            "strategic:read",
+            "reports:review",
+        }
+    ),
     "executive": frozenset(
-        _COMMON | {"data:view_published", "performance:read", "reports:review", "reports:approve"}
+        _COMMON
+        | {
+            "data:view_published",
+            "performance:read",
+            "predictive:read",
+            "reports:review",
+            "reports:approve",
+            "rulesets.read",
+            "predictive:run",
+            "predictive:scenario",
+            "predictive:insights",
+            "predictive:export",
+            "strategic:read",
+            "strategic:intervention.create",
+            "strategic:intervention.manage",
+            "strategic:action.manage",
+            "strategic:action.verify",
+            "strategic:plan.manage",
+            "strategic:assign",
+            "strategic:decision.manage",
+            "strategic:approve",
+            "strategic:escalation.manage",
+            "strategic:effectiveness.assess",
+            "strategic:export",
+        }
     ),
     "analyst": frozenset(
         _COMMON
@@ -116,6 +171,12 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "datasets:prepare",
             "analysis:create",
             "dashboards:create",
+            "predictive:read",
+            "predictive:run",
+            "predictive:scenario",
+            "predictive:insights",
+            "predictive:export",
+            "strategic:read",
             "experiments:create",
             "app.ingest",
             "app.records.read",
@@ -135,6 +196,22 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         | {
             "data:view_published",
             "performance:read",
+            "predictive:read",
+            "predictive:run",
+            "predictive:scenario",
+            "predictive:insights",
+            "predictive:export",
+            "strategic:read",
+            "strategic:intervention.create",
+            "strategic:intervention.manage",
+            "strategic:action.manage",
+            "strategic:action.verify",
+            "strategic:plan.manage",
+            "strategic:assign",
+            "strategic:decision.manage",
+            "strategic:escalation.manage",
+            "strategic:effectiveness.assess",
+            "strategic:export",
             "performance:edit",
             "reports:review",
             "datasets:upload",
@@ -182,6 +259,9 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "data_steward": frozenset(
         _COMMON
         | {
+            "governance:read",
+            "governance:quality.manage",
+            "governance:metadata.manage",
             "data:view_published",
             "datasets:view_approved",
             "datasets:authorization_queue:read",
@@ -206,7 +286,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         }
     ),
     "student": frozenset(_COMMON | {"data:view_published", "experiments:create"}),
-    "auditor": frozenset(_COMMON | {"audit:read"}),
+    "auditor": frozenset(_COMMON | {"audit:read", "strategic:read", "governance:read"}),
     # Administration is intentionally not a grant of restricted-data access.
     "administrator": frozenset(
         _COMMON
@@ -219,6 +299,11 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "settings:manage",
             "datasets:authorization_queue:read",
             "datasets:configure",
+            "governance:read",
+            "governance:quality.manage",
+            "governance:metadata.manage",
+            "governance:integrations.manage",
+            "governance:operations.manage",
         }
     ),
 }

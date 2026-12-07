@@ -94,6 +94,83 @@ class AppPerformanceRecord(Base):
     source_values: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
 
 
+class PerformanceRuleSet(Base):
+    """Versioned four-robot rules; thresholds remain provisional until approved."""
+
+    __tablename__ = "performance_rule_sets"
+    __table_args__ = (UniqueConstraint("code", "version", name="uq_performance_rule_set_version"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    code: Mapped[str] = mapped_column(String(64), default="CHIETA-FOUR-ROBOT")
+    name: Mapped[str] = mapped_column(String(180))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(24), default="draft")
+    provisional: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    effective_financial_year: Mapped[str | None] = mapped_column(String(24))
+    effective_reporting_period: Mapped[str | None] = mapped_column(String(32))
+    change_rationale: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    effective_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PerformanceClassificationRule(Base):
+    __tablename__ = "performance_classification_rules"
+    __table_args__ = (
+        UniqueConstraint("rule_set_id", "robot_id", name="uq_performance_rule_robot"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    rule_set_id: Mapped[UUID] = mapped_column(
+        ForeignKey("performance_rule_sets.id", ondelete="CASCADE")
+    )
+    robot_id: Mapped[str] = mapped_column(String(32))
+    label: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(Text)
+    colour: Mapped[str] = mapped_column(String(16))
+    minimum: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    maximum: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    direction: Mapped[str] = mapped_column(String(32), default="higher_is_better")
+    methodology: Mapped[str | None] = mapped_column(String(64))
+    priority: Mapped[int] = mapped_column(Integer, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+
+
+class PerformanceClassificationHistory(Base):
+    __tablename__ = "performance_classification_history"
+    __table_args__ = (
+        Index(
+            "ix_perf_classification_context", "indicator_id", "financial_year", "reporting_period"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    performance_record_id: Mapped[UUID] = mapped_column(
+        ForeignKey("app_performance_records.id", ondelete="RESTRICT")
+    )
+    dataset_version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("dataset_versions.id", ondelete="RESTRICT")
+    )
+    rule_set_id: Mapped[UUID] = mapped_column(
+        ForeignKey("performance_rule_sets.id", ondelete="RESTRICT")
+    )
+    rule_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("performance_classification_rules.id", ondelete="SET NULL")
+    )
+    indicator_id: Mapped[str] = mapped_column(String(120))
+    financial_year: Mapped[str | None] = mapped_column(String(24))
+    reporting_period: Mapped[str | None] = mapped_column(String(32))
+    calculated_value: Mapped[Decimal | None] = mapped_column(Numeric(30, 10))
+    classification: Mapped[str] = mapped_column(String(32))
+    explanation: Mapped[str] = mapped_column(Text)
+    calculation_method: Mapped[str | None] = mapped_column(String(64))
+    classified_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class AppSourceEvidence(Base):
     __tablename__ = "app_source_evidence"
     __table_args__ = (

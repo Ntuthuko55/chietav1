@@ -12,7 +12,13 @@ from app.api.v1.search import router as search_router
 from app.api.v1.workspace import router as workspace_router
 from app.modules.catalogue.router import list_datasets as list_catalogue_datasets
 from app.modules.catalogue.router import router as catalogue_router
+from app.modules.enterprise_governance.router import router as enterprise_governance_router
+from app.modules.performance.advanced_analytics_api import router as performance_analytics_router
+from app.modules.performance.intelligence_api import router as performance_intelligence_router
 from app.modules.performance.router import router as performance_router
+from app.modules.predictive_analytics.router import router as predictive_analytics_router
+from app.modules.programme_performance import router as programme_performance_router
+from app.modules.strategic_management.router import router as strategic_management_router
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(health_router)
@@ -25,6 +31,12 @@ router.include_router(search_router)
 router.include_router(workspace_router)
 router.include_router(catalogue_router)
 router.include_router(performance_router)
+router.include_router(performance_intelligence_router)
+router.include_router(performance_analytics_router)
+router.include_router(programme_performance_router)
+router.include_router(predictive_analytics_router)
+router.include_router(strategic_management_router)
+router.include_router(enterprise_governance_router)
 router.add_api_route(
     "/datasets",
     list_catalogue_datasets,
