@@ -2,6 +2,7 @@
 
 ## Phase 11 — Final integration audit and handover preparation
 
+- Added an explicit access-step Save draft action that persists incomplete upload metadata without submitting it for authorization.
 - Fixed upload column mapping state updates to capture selection values before React's deferred updater; added a regression test for mapping a profiled column.
 - Added repository system audit, phase requirements traceability, functionality inventory, outstanding-gap register and explicit AC-1101–AC-1125 assessment.
 - Prepared UAT plan, scenarios, test cases, result/defect registers and sign-off template. No UAT execution or client approval is claimed.

@@ -1640,6 +1640,16 @@ export function CatalogueUploadPage() {
     });
     await queryClient.invalidateQueries({ queryKey: ['catalogue-upload', uploadId] });
   };
+  const saveCurrentDraft = async () => {
+    setError(null);
+    setSuccess('');
+    try {
+      await saveDraft(step);
+      setSuccess('Draft saved. You can return to this upload and continue later.');
+    } catch (caught) {
+      setError(caught);
+    }
+  };
   const setText = (section: 'overview' | 'source' | 'authorisation', key: string, value: string) =>
     setDraft((current) => ({ ...current, [section]: { ...current[section], [key]: value } }));
 
@@ -2691,6 +2701,9 @@ export function CatalogueUploadPage() {
           <div className="catalogue-wizard-actions">
             <Button variant="secondary" onClick={() => setRoute(3)}>
               Back
+            </Button>
+            <Button variant="secondary" onClick={() => void saveCurrentDraft()}>
+              Save draft
             </Button>
             <Button onClick={() => void progressStep(5)}>
               Review submission
