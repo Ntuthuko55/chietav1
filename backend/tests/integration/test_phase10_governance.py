@@ -32,7 +32,7 @@ def test_phase10_postgres_migrations_worker_and_access_control(monkeypatch, requ
     monkeypatch.setenv("CHIETA_ENVIRONMENT", "development")
     monkeypatch.setenv("CHIETA_LOCAL_AUTH_ENABLED", "true")
 
-    from app.api.dependencies import Actor, get_db
+    from app.api.dependencies import Actor, get_db, require_onboarded
     from app.api.v1.auth import onboarded_csrf_actor
     from app.core.config import get_settings
     from app.db import session as db_session
@@ -368,6 +368,7 @@ def test_phase10_postgres_migrations_worker_and_access_control(monkeypatch, requ
             yield db
 
     app.dependency_overrides[onboarded_csrf_actor] = override_actor
+    app.dependency_overrides[require_onboarded] = override_actor
     app.dependency_overrides[get_db] = override_database
     with TestClient(app) as client:
         denied = client.get("/api/v1/governance/data-quality/issues")
