@@ -105,6 +105,7 @@ SUMMARY_WORKSHEET_NAMES = {"dashboard", "dashboard summary", "summary", "program
 def is_summary_worksheet(name: str) -> bool:
     return re.sub(r"\s+", " ", name.strip().casefold()) in SUMMARY_WORKSHEET_NAMES
 
+
 GENERIC_MAPPING_FIELDS = (
     {
         "canonical_field": "record_identifier",
@@ -192,10 +193,14 @@ def suggest_mappings(
             continue
         # Some approved APP workbooks leave the indicator-name header blank;
         # profiling labels that source as "Column 2" beside "Performance Indicator".
-        if normalized == "column 2" and any(
-            normalise_field(str(item.get("original_name", ""))) == "performance indicator"
-            for item in source_columns
-        ) and any(field["canonical_field"] == "indicator_name" for field in fields):
+        if (
+            normalized == "column 2"
+            and any(
+                normalise_field(str(item.get("original_name", ""))) == "performance indicator"
+                for item in source_columns
+            )
+            and any(field["canonical_field"] == "indicator_name" for field in fields)
+        ):
             proposals.append(
                 {
                     "source_column": name,
@@ -206,9 +211,7 @@ def suggest_mappings(
                 }
             )
             continue
-        quarter_metric = re.fullmatch(
-            r"(?:q([1-4])|quarter ([1-4])) (target|actual)", normalized
-        )
+        quarter_metric = re.fullmatch(r"(?:q([1-4])|quarter ([1-4])) (target|actual)", normalized)
         if quarter_metric:
             canonical = "period_target" if quarter_metric.group(3) == "target" else "period_actual"
             if any(field["canonical_field"] == canonical for field in fields):

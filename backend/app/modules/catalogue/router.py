@@ -1878,7 +1878,7 @@ def submit_upload(
             f"{SYNTHETIC_TEST_MARKER} This request exercises the workflow with a "
             "hash-verified synthetic fixture. "
             "It is not operational data, legal authorisation, or evidence of approval. "
-            f"{payload.conditions[len(SYNTHETIC_TEST_MARKER):].strip()}"
+            f"{payload.conditions[len(SYNTHETIC_TEST_MARKER) :].strip()}"
         ).strip()
         dataset_name = f"[SYNTHETIC TEST ONLY] {payload.name}"[:240]
         dataset_description = (

@@ -50,9 +50,7 @@ def test_local_fixture_registry_is_development_only(tmp_path, monkeypatch) -> No
     monkeypatch.setattr(
         service,
         "get_settings",
-        lambda: SimpleNamespace(
-            environment="development", synthetic_test_submissions_enabled=True
-        ),
+        lambda: SimpleNamespace(environment="development", synthetic_test_submissions_enabled=True),
     )
 
     assert "a" * 64 in service.known_synthetic_fixture_hashes()
@@ -61,9 +59,7 @@ def test_local_fixture_registry_is_development_only(tmp_path, monkeypatch) -> No
     monkeypatch.setattr(
         service,
         "get_settings",
-        lambda: SimpleNamespace(
-            environment="production", synthetic_test_submissions_enabled=True
-        ),
+        lambda: SimpleNamespace(environment="production", synthetic_test_submissions_enabled=True),
     )
     assert "a" * 64 not in service.known_synthetic_fixture_hashes()
     assert not is_local_synthetic_test_submission("a" * 64, service.SYNTHETIC_TEST_MARKER)

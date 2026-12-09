@@ -287,13 +287,16 @@ def test_wide_period_mappings_and_dashboard_summary_are_accepted() -> None:
         "1:7": "period_actual",
     }
 
-    assert validate_mappings(
-        mappings,
-        set(groups),
-        fields,
-        source_groups=groups,
-        summary_groups={"Dashboard"},
-    ) == []
+    assert (
+        validate_mappings(
+            mappings,
+            set(groups),
+            fields,
+            source_groups=groups,
+            summary_groups={"Dashboard"},
+        )
+        == []
+    )
 
 
 def test_dashboard_profiler_ignores_target_label_subheaders(tmp_path: Path) -> None:
@@ -337,12 +340,15 @@ def test_mapping_validation_allows_same_canonical_fields_on_separate_worksheets(
         "1:2": "indicator_name",
     }
 
-    assert validate_mappings(
-        mappings,
-        set(source_groups),
-        fields,
-        source_groups=source_groups,
-    ) == []
+    assert (
+        validate_mappings(
+            mappings,
+            set(source_groups),
+            fields,
+            source_groups=source_groups,
+        )
+        == []
+    )
 
     mappings["0:2"] = "indicator_id"
     assert validate_mappings(

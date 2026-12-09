@@ -73,9 +73,8 @@ def _header_row(
         columns: dict[int, str] = {}
         for column, value in enumerate(row, start=1):
             canonical = reverse.get(_normalise(value))
-            if (
-                canonical is None
-                and re.fullmatch(r"20\d{2}/(?:\d{2}|20\d{2})", str(value or "").strip())
+            if canonical is None and re.fullmatch(
+                r"20\d{2}/(?:\d{2}|20\d{2})", str(value or "").strip()
             ):
                 canonical = "annual_target"
             if canonical:
