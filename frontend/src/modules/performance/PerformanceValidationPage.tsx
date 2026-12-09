@@ -228,11 +228,13 @@ export function PerformanceValidationPage() {
     queryKey: ['performance-authorised-datasets'],
     queryFn: () => performanceRequest<PerformanceDataset[]>('/datasets'),
     enabled: mayRead,
+    staleTime: 120_000,
   });
   const reviewers = useQuery({
     queryKey: ['performance-reviewers'],
     queryFn: () => performanceRequest<PerformanceReviewer[]>('/reviewers'),
-    enabled: mayAssign,
+    enabled: mayAssign && Boolean(selectedFindingId),
+    staleTime: 120_000,
   });
   const versions = useQuery({
     queryKey: ['performance-dataset-versions', datasetId],
@@ -581,7 +583,9 @@ export function PerformanceValidationPage() {
               formats={['xlsx', 'xlsm']}
               disabled={!datasetId}
             />
-            {versions.isPending && <small role="status">Loading workbook versions…</small>}
+            {datasetId && versions.isPending && (
+              <small role="status">Loading workbook versions…</small>
+            )}
           </div>
           <div className="app-source-group">
             <h3>
@@ -869,6 +873,8 @@ export function PerformanceValidationPage() {
                         mayComment={mayComment}
                         mayAssign={mayAssign}
                         reviewers={reviewers.data ?? []}
+                        reviewersPending={reviewers.isPending}
+                        reviewersError={reviewers.error}
                         mayResolve={mayResolve}
                         mayRequestException={mayRequestException}
                         mayDecideException={mayDecideException}
@@ -1091,6 +1097,8 @@ function FindingDetail({
   mayComment,
   mayAssign,
   reviewers,
+  reviewersPending,
+  reviewersError,
   mayResolve,
   mayRequestException,
   mayDecideException,
@@ -1112,6 +1120,8 @@ function FindingDetail({
   mayComment: boolean;
   mayAssign: boolean;
   reviewers: PerformanceReviewer[];
+  reviewersPending: boolean;
+  reviewersError: unknown;
   mayResolve: boolean;
   mayRequestException: boolean;
   mayDecideException: boolean;
@@ -1176,7 +1186,7 @@ function FindingDetail({
           <select
             value={finding.assigned_to ?? ''}
             onChange={(event) => onAssign(event.currentTarget.value || null)}
-            disabled={busy || reviewers.length === 0}
+            disabled={busy || reviewersPending || reviewers.length === 0}
           >
             <option value="">Unassigned</option>
             {reviewers.map((reviewer) => (
@@ -1185,6 +1195,10 @@ function FindingDetail({
               </option>
             ))}
           </select>
+          {reviewersPending && <small role="status">Loading reviewers…</small>}
+          {reviewersError != null && (
+            <small role="alert">Reviewer list unavailable: {errorMessage(reviewersError)}</small>
+          )}
         </label>
       )}
       <section className="app-evidence-panel">

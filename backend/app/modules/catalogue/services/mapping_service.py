@@ -29,7 +29,7 @@ APP_MAPPING_FIELDS = (
     },
     {
         "canonical_field": "indicator_id",
-        "aliases": ["indicator id", "indicator identifier", "kpi id"],
+        "aliases": ["indicator id", "indicator identifier", "performance indicator", "kpi id"],
         "expected_type": "identifier",
         "required": True,
         "position": 4,
@@ -98,6 +98,12 @@ APP_MAPPING_FIELDS = (
         "position": 13,
     },
 )
+
+SUMMARY_WORKSHEET_NAMES = {"dashboard", "dashboard summary", "summary", "programme summary"}
+
+
+def is_summary_worksheet(name: str) -> bool:
+    return re.sub(r"\s+", " ", name.strip().casefold()) in SUMMARY_WORKSHEET_NAMES
 
 GENERIC_MAPPING_FIELDS = (
     {
@@ -168,6 +174,54 @@ def suggest_mappings(
     for column in source_columns:
         name = str(column.get("original_name", ""))
         normalized = normalise_field(name)
+        # In CHIETA APP workbooks the annual target column is headed by the
+        # financial-year label (for example, "2026/27"), while the cells hold
+        # target values. Treat that year-shaped header as an annual target.
+        if re.fullmatch(r"20\d{2} \d{2}(?: \d{2})?", normalized) and any(
+            field["canonical_field"] == "annual_target" for field in fields
+        ):
+            proposals.append(
+                {
+                    "source_column": name,
+                    "canonical_field": "annual_target",
+                    "match_score": 1.0,
+                    "status": "suggested",
+                    "user_confirmation_required": True,
+                }
+            )
+            continue
+        # Some approved APP workbooks leave the indicator-name header blank;
+        # profiling labels that source as "Column 2" beside "Performance Indicator".
+        if normalized == "column 2" and any(
+            normalise_field(str(item.get("original_name", ""))) == "performance indicator"
+            for item in source_columns
+        ) and any(field["canonical_field"] == "indicator_name" for field in fields):
+            proposals.append(
+                {
+                    "source_column": name,
+                    "canonical_field": "indicator_name",
+                    "match_score": 1.0,
+                    "status": "suggested",
+                    "user_confirmation_required": True,
+                }
+            )
+            continue
+        quarter_metric = re.fullmatch(
+            r"(?:q([1-4])|quarter ([1-4])) (target|actual)", normalized
+        )
+        if quarter_metric:
+            canonical = "period_target" if quarter_metric.group(3) == "target" else "period_actual"
+            if any(field["canonical_field"] == canonical for field in fields):
+                proposals.append(
+                    {
+                        "source_column": name,
+                        "canonical_field": canonical,
+                        "match_score": 1.0,
+                        "status": "suggested",
+                        "user_confirmation_required": True,
+                    }
+                )
+                continue
         ranked = []
         for field in fields:
             score = max(
@@ -195,23 +249,56 @@ def validate_mappings(
     mappings: dict[str, str | None],
     source_names: set[str],
     template_fields: list[dict[str, object]],
+    satisfied_required_fields: set[str] | None = None,
+    source_groups: dict[str, str] | None = None,
+    summary_groups: set[str] | None = None,
 ) -> list[str]:
     known_targets = {str(field["canonical_field"]) for field in template_fields}
     errors: list[str] = []
     unknown_sources = set(mappings) - source_names
     if unknown_sources:
         errors.append("A mapping references a column outside the selected worksheets.")
-    values = [value for value in mappings.values() if value]
-    if len(values) != len(set(values)):
-        errors.append("A canonical field can be mapped only once per selected worksheet.")
-    if set(values) - known_targets:
+    group_for_source = source_groups or {source: "all" for source in source_names}
+    mapped_by_group: dict[str, list[str]] = {
+        group_for_source.get(source, "all"): [] for source in source_names
+    }
+    for source, value in mappings.items():
+        if value and source in source_names:
+            mapped_by_group.setdefault(group_for_source.get(source, "all"), []).append(value)
+    duplicate_groups = []
+    for group, values in mapped_by_group.items():
+        if group in (summary_groups or set()):
+            continue
+        # Wide APP workbooks contain one target and actual column per quarter.
+        # Keep the repeated canonical designation so the source headers remain
+        # available to the period-aware APP parser.
+        duplicates = sorted(
+            {
+                value
+                for value in values
+                if value not in {"period_target", "period_actual"} and values.count(value) > 1
+            }
+        )
+        if duplicates:
+            duplicate_groups.append(f"{group}: {', '.join(duplicates)}")
+    if duplicate_groups:
+        errors.append(
+            "A canonical field can be mapped only once per selected worksheet. "
+            f"Duplicates: {'; '.join(duplicate_groups)}."
+        )
+    mapped_values = {value for values in mapped_by_group.values() for value in values}
+    if mapped_values - known_targets:
         errors.append("A mapping references a field outside the selected template.")
     required = {
         str(field["canonical_field"])
         for field in template_fields
         if bool(field.get("required", False))
-    }
-    missing = required - set(values)
-    if missing:
+    } - (satisfied_required_fields or set())
+    missing_by_group = [
+        required - set(values)
+        for group, values in mapped_by_group.items()
+        if group not in (summary_groups or set())
+    ]
+    if any(missing_by_group):
         errors.append("Map all required template fields before submitting the dataset.")
     return errors

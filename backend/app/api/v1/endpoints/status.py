@@ -10,7 +10,7 @@ router = APIRouter(tags=["Status"])
 
 
 @router.get("/status", response_model=StatusResponse)
-async def get_status() -> StatusResponse:
+def get_status() -> StatusResponse:
     settings = get_settings()
     return StatusResponse(
         service="CHIETA Data Lab API",

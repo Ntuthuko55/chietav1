@@ -788,7 +788,6 @@ body {
 .shell-nav-link { min-block-size: 2.35rem; padding: 0.35rem 0.55rem; font-size: 0.78rem; }
 .shell-nav-link svg { flex: none; }
 .shell-subnav .shell-nav-link { min-block-size: 2.15rem; padding-inline-start: 0.65rem; font-size: 0.74rem; }
-.nav-planned { margin-inline-start: auto; color: var(--shell-brand-accent); font-size: 0.62rem; }
 .shell-sidebar-footer { font-size: 0.68rem; }
 .shell-topbar { position: sticky; z-index: 4; inset-block-start: 0; flex-wrap: wrap; padding-inline: clamp(0.75rem, 2vw, 1.5rem); }
 .shell-topbar-start { min-inline-size: 0; gap: 0.6rem; }

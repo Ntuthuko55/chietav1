@@ -13,11 +13,11 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from openpyxl.utils.exceptions import InvalidFileException
-from sqlalchemy import func, select
+from sqlalchemy import and_, false, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import Actor, DbSession, OnboardedActor
@@ -36,6 +36,7 @@ from app.modules.catalogue.models import (
     Dataset,
     DatasetAccessGrant,
     DatasetAuthorisation,
+    DatasetColumn,
     DatasetFile,
     DatasetVersion,
     DatasetWorksheet,
@@ -43,7 +44,11 @@ from app.modules.catalogue.models import (
     MappingTemplate,
     MappingTemplateField,
 )
+from app.modules.catalogue.services.mapping_service import is_summary_worksheet
 from app.modules.catalogue.services.storage_service import StorageError, get_storage_service
+from app.modules.catalogue.services.synthetic_test_service import (
+    is_local_synthetic_test_submission,
+)
 from app.modules.performance.engine.calculations import decimal_value
 from app.modules.performance.models import (
     AppFindingComment,
@@ -464,9 +469,64 @@ def _decimal_field(value: object) -> Decimal | None:
 @router.get("/datasets")
 def list_performance_datasets(actor: OnboardedActor, db: DbSession) -> list[dict[str, object]]:
     _require(actor, "app.validation.read")
+    today = date.today()
+    authorised = (
+        select(DatasetAuthorisation.id)
+        .where(
+            DatasetAuthorisation.dataset_id == Dataset.id,
+            DatasetAuthorisation.purpose_id == Dataset.permitted_purpose_id,
+            DatasetAuthorisation.status.in_(("approved", "approved_with_conditions")),
+            DatasetAuthorisation.valid_from <= today,
+            DatasetAuthorisation.valid_until >= today,
+        )
+        .exists()
+    )
+    workflow_access: list[Any] = []
+    if "datasets:upload" in actor.permissions:
+        workflow_access.extend(
+            [
+                Dataset.owner_user_id == actor.user.id,
+                Dataset.created_by == actor.user.id,
+                Dataset.steward_user_id == actor.user.id,
+            ]
+        )
+    if "datasets:authorize" in actor.permissions:
+        workflow_access.append(
+            select(DataOwnerAssignment.id)
+            .where(
+                DataOwnerAssignment.dataset_id == Dataset.id,
+                DataOwnerAssignment.user_id == actor.user.id,
+                DataOwnerAssignment.active.is_(True),
+            )
+            .exists()
+        )
+    can_use_workflow = or_(*workflow_access) if workflow_access else false()
+    can_view_catalogue = true() if "datasets:view_approved" in actor.permissions else false()
+    can_access = or_(can_use_workflow, can_view_catalogue)
+    has_active_grant = (
+        select(DatasetAccessGrant.id)
+        .where(
+            DatasetAccessGrant.dataset_id == Dataset.id,
+            DatasetAccessGrant.user_id == actor.user.id,
+            DatasetAccessGrant.purpose_id == Dataset.permitted_purpose_id,
+            DatasetAccessGrant.revoked_at.is_(None),
+            DatasetAccessGrant.valid_from <= today,
+            DatasetAccessGrant.valid_until >= today,
+        )
+        .exists()
+    )
+    restricted_access = and_(
+        Dataset.sensitivity == "highly_restricted", has_active_grant, can_access
+    )
+    ordinary_access = and_(Dataset.sensitivity != "highly_restricted", can_access)
     datasets = db.scalars(
         select(Dataset)
-        .where(Dataset.archived_at.is_(None))
+        .where(
+            Dataset.archived_at.is_(None),
+            Dataset.authorisation_status.in_(("approved", "approved_with_conditions")),
+            authorised,
+            or_(restricted_access, ordinary_access),
+        )
         .order_by(Dataset.updated_at.desc())
         .limit(250)
     ).all()
@@ -480,7 +540,6 @@ def list_performance_datasets(actor: OnboardedActor, db: DbSession) -> list[dict
             "lifecycle_status": dataset.lifecycle_status,
         }
         for dataset in datasets
-        if _dataset_access(db, actor, dataset)
     ]
 
 
@@ -699,8 +758,28 @@ def run_validation(
         )
 
     context = _financial_context(db, version)
+    source_mapping_rows = db.execute(
+        select(
+            DatasetColumn.original_name,
+            DatasetColumn.canonical_field_name,
+            DatasetWorksheet.sheet_name,
+        )
+        .join(DatasetWorksheet, DatasetWorksheet.id == DatasetColumn.worksheet_id)
+        .where(
+            DatasetColumn.dataset_version_id == version.id,
+            DatasetColumn.canonical_field_name.is_not(None),
+        )
+    ).all()
+    source_mappings = [
+        {"source_column": source_name, "canonical_field": canonical_field}
+        for source_name, canonical_field, worksheet_name in source_mapping_rows
+        if not is_summary_worksheet(str(worksheet_name))
+    ]
     mapping = mapping_configuration(
-        template_fields, selected_sheets, str(context.get("reporting_period") or "Q2")
+        template_fields,
+        selected_sheets,
+        str(context.get("reporting_period") or "Q2"),
+        source_mappings=source_mappings,
     )
     workbook_temporary, workbook_path = _read_source(dataset_file, ".xlsx")
     narrative_temporary = None
@@ -754,6 +833,32 @@ def run_validation(
         )
         parsed = result["records"]
         origin = str(result["summary"].get("data_origin", "UNCLASSIFIED"))
+        source_authorisation = (
+            db.get(DatasetAuthorisation, version.authorisation_id)
+            if version.authorisation_id
+            else None
+        )
+        is_registered_synthetic_source = bool(
+            source_authorisation
+            and is_local_synthetic_test_submission(
+                dataset_file.sha256, source_authorisation.conditions
+            )
+        )
+        if is_registered_synthetic_source:
+            # The workbook may not carry an internal Source Metadata sheet.
+            # Its exact local SHA-256 registration plus the persisted synthetic
+            # submission marker provide the trusted development provenance.
+            origin = "SYNTHETIC"
+            result["summary"]["data_origin"] = origin
+            workbook_metadata = result.get("workbook_metadata")
+            if isinstance(workbook_metadata, dict):
+                workbook_metadata["data_origin"] = origin
+            for collection_name in ("records", "findings", "source_evidence", "measures"):
+                collection = result.get(collection_name, [])
+                if isinstance(collection, list):
+                    for item in collection:
+                        if isinstance(item, dict):
+                            item["data_origin"] = origin
         used_origins = [origin]
         if narrative_version:
             used_origins.append(
@@ -831,6 +936,7 @@ def run_validation(
         )
         fingerprint = hashlib.sha256(fingerprint_material.encode()).hexdigest()
         ingestion = AppIngestionRun(
+            id=uuid4(),
             dataset_id=dataset.id,
             dataset_version_id=version.id,
             source_sha256=source_hash,
@@ -841,8 +947,8 @@ def run_validation(
             metadata_json=_json_safe(result.get("summary", {})),
         )
         db.add(ingestion)
-        db.flush()
         validation = AppValidationRun(
+            id=uuid4(),
             ingestion_run_id=ingestion.id,
             dataset_id=dataset.id,
             dataset_version_id=version.id,
@@ -862,6 +968,9 @@ def run_validation(
             duration_ms=int((processing_completed - processing_started).total_seconds() * 1000),
         )
         db.add(validation)
+        # Persist the ingestion and validation parent rows before queuing their
+        # child records. The explicit flush preserves the FK order with the
+        # PostgreSQL schema used in development and production.
         db.flush()
         readiness = str(result["summary"].get("readiness", "REVIEW_REQUIRED"))
         version.validation_status = {
@@ -878,6 +987,7 @@ def run_validation(
             period_actual = record.get(f"{period.lower()}_actual")
             source = record.get("source", {})
             persisted = AppPerformanceRecord(
+                id=uuid4(),
                 ingestion_run_id=ingestion.id,
                 source_dataset_version_id=version.id,
                 indicator_id=str(record.get("indicator_id"))
@@ -922,7 +1032,6 @@ def run_validation(
                 source_values=_json_safe(record),
             )
             db.add(persisted)
-            db.flush()
             source_row_records[(persisted.worksheet_index, persisted.source_row_number)] = persisted
 
         evidence_by_address: dict[tuple[str, int, str], UUID] = {}
@@ -931,6 +1040,7 @@ def run_validation(
             worksheet_index = int(evidence.get("worksheet_index", 0))
             record = source_row_records.get((worksheet_index, row_number))
             persisted_evidence = AppSourceEvidence(
+                id=uuid4(),
                 ingestion_run_id=ingestion.id,
                 performance_record_id=record.id if record else None,
                 dataset_id=dataset.id,
@@ -956,7 +1066,6 @@ def run_validation(
                 data_origin=origin,
             )
             db.add(persisted_evidence)
-            db.flush()
             evidence_by_address[
                 (str(evidence.get("worksheet_name")), row_number, str(evidence.get("cell_address")))
             ] = persisted_evidence.id
@@ -1001,6 +1110,7 @@ def run_validation(
             )
             finding_fingerprint = hashlib.sha256(fingerprint_material.encode()).hexdigest()
             persisted_finding = AppValidationFinding(
+                id=uuid4(),
                 validation_run_id=validation.id,
                 rule_id=str(finding["rule_id"]),
                 discrepancy_id=str(finding["discrepancy_id"]),
@@ -1019,7 +1129,6 @@ def run_validation(
                 fingerprint=finding_fingerprint,
             )
             db.add(persisted_finding)
-            db.flush()
             for item in finding.get("evidence", []):
                 address = evidence_by_address.get(
                     (

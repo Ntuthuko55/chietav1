@@ -258,6 +258,16 @@
   color: var(--robot-nil-achievement-text);
   font-size: 0.84rem;
 }
+.catalogue-submission-blockers {
+  align-items: flex-start;
+}
+.catalogue-submission-blockers ul {
+  margin: 0.4rem 0 0.8rem;
+  padding-inline-start: 1.25rem;
+}
+.catalogue-submission-blockers li + li {
+  margin-top: 0.2rem;
+}
 .catalogue-success {
   padding: 0.75rem 0.9rem;
   border-radius: var(--radius-input);
@@ -662,6 +672,73 @@
   border-radius: var(--radius-input);
   overflow: hidden;
 }
+.catalogue-bulk-classification {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 0.8rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius-input);
+  background: var(--colour-surface);
+}
+
+.catalogue-synthetic-test-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--colour-border);
+  border-radius: 0.65rem;
+  background: var(--colour-surface);
+}
+
+.catalogue-synthetic-test-toggle input {
+  margin-top: 0.2rem;
+}
+
+.catalogue-synthetic-test-toggle span {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.catalogue-synthetic-test-toggle small,
+.catalogue-synthetic-test-note {
+  color: var(--colour-muted);
+  line-height: 1.5;
+}
+
+.catalogue-synthetic-test-note {
+  margin: 0.75rem 0;
+  padding: 0.85rem 1rem;
+  border-left: 3px solid var(--colour-focus);
+  border-radius: 0.35rem;
+  background: var(--colour-surface-muted);
+}
+.catalogue-bulk-classification legend {
+  padding: 0 0.35rem;
+  color: var(--colour-heading);
+  font-weight: 700;
+}
+.catalogue-bulk-classification p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--colour-muted);
+  font-size: 0.85rem;
+}
+.catalogue-bulk-classification label {
+  display: grid;
+  gap: 0.35rem;
+}
+.catalogue-bulk-classification label > span {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.catalogue-bulk-classification button {
+  min-height: 2.7rem;
+}
 .catalogue-treatment-list > div {
   display: grid;
   grid-template-columns: minmax(12rem, 1fr) minmax(8rem, 0.5fr) minmax(8rem, 0.5fr);
@@ -775,6 +852,25 @@
   color: var(--colour-muted);
   font-size: 0.75rem;
 }
+.catalogue-upload-draft-card > header,
+.catalogue-upload-draft-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.catalogue-upload-draft-actions {
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--colour-border);
+  color: var(--colour-muted);
+  font-size: 0.8rem;
+}
+.catalogue-upload-draft-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
 .catalogue-secondary-action {
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--colour-border-strong);
@@ -878,6 +974,12 @@
   .catalogue-collection-form {
     grid-template-columns: 1fr;
   }
+  .catalogue-bulk-classification {
+    grid-template-columns: 1fr;
+  }
+  .catalogue-bulk-classification p {
+    grid-column: auto;
+  }
   .catalogue-form-grid .span-two {
     grid-column: auto;
   }
@@ -912,6 +1014,14 @@
   }
   .catalogue-queue-card > header {
     align-items: flex-start;
+  }
+  .catalogue-upload-draft-card > header,
+  .catalogue-upload-draft-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .catalogue-upload-draft-actions > * {
+    width: 100%;
   }
   .catalogue-button-row {
     align-items: stretch;

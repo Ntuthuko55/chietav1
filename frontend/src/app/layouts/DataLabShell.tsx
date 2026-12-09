@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -156,7 +156,6 @@ function NavigationTree({ items, level = 0 }: { items: NavigationItem[]; level?:
             >
               <Icon size={17} aria-hidden="true" />
               <span>{item.label}</span>
-              {item.status === 'planned' && <span className="nav-planned">Soon</span>}
             </NavLink>
           </li>
         );
@@ -241,15 +240,13 @@ function SessionTimeoutNotice() {
 
   useEffect(() => {
     if (status !== 'authenticated') return;
-    let cancelled = false;
     let timer: number | undefined;
-    const scheduleWarning = async () => {
-      const latest = await reload();
-      if (cancelled || !latest || latest.status !== 'authenticated') return;
+    const scheduleWarning = () => {
+      if (!session || session.status !== 'authenticated') return;
       const deadline = Math.min(
-        latest.idle_expires_at ? Date.parse(latest.idle_expires_at) : Number.POSITIVE_INFINITY,
-        latest.absolute_expires_at
-          ? Date.parse(latest.absolute_expires_at)
+        session.idle_expires_at ? Date.parse(session.idle_expires_at) : Number.POSITIVE_INFINITY,
+        session.absolute_expires_at
+          ? Date.parse(session.absolute_expires_at)
           : Number.POSITIVE_INFINITY,
       );
       if (Number.isFinite(deadline)) {
@@ -259,12 +256,11 @@ function SessionTimeoutNotice() {
         );
       }
     };
-    void scheduleWarning();
+    scheduleWarning();
     return () => {
-      cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [status, reload, session?.idle_expires_at, session?.absolute_expires_at]);
+  }, [status, session, session?.idle_expires_at, session?.absolute_expires_at]);
 
   useEffect(() => {
     if (!open) return;
@@ -454,6 +450,7 @@ export function DataLabShell() {
   const { setTheme } = useTheme();
   const queryClient = useQueryClient();
   const location = useLocation();
+  const lastRecentRoute = useRef('');
   const [searchOpen, setSearchOpen] = useState(false);
   const navigation = useQuery({
     queryKey: ['navigation'],
@@ -521,6 +518,9 @@ export function DataLabShell() {
   useEffect(() => {
     const current = flattenNavigation(navItems).find((item) => item.route === location.pathname);
     if (!current) return;
+    const recentRoute = `${location.pathname}:${current.id}`;
+    if (lastRecentRoute.current === recentRoute) return;
+    lastRecentRoute.current = recentRoute;
     void identityRequest(`/me/recent-items/${current.id}`, {
       method: 'POST',
       csrfToken: session?.csrf_token,

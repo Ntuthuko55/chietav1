@@ -34,7 +34,10 @@ def database_engine_config(value: str) -> tuple[str, dict[str, object]]:
     url = make_url(normalize_database_url(value))
     query = dict(url.query)
     sslmode = str(query.pop("sslmode", "")).lower()
-    connect_timeout = query.pop("connect_timeout", 5)
+    # Remote development databases can take several seconds to resume/respond
+    # after idle periods. Keep the socket timeout bounded, but don't abandon
+    # submission requests after the previous 5-second window.
+    connect_timeout = query.pop("connect_timeout", 30)
     query.pop("prepare_threshold", None)
     local_hosts = {"localhost", "127.0.0.1", "::1"}
     remote = bool(url.host and unquote(url.host).lower() not in local_hosts)
@@ -54,9 +57,9 @@ def get_engine() -> Engine:
     return create_engine(
         url,
         pool_pre_ping=True,
-        pool_size=3,
-        max_overflow=2,
-        pool_timeout=5,
+        pool_size=get_settings().database_pool_size,
+        max_overflow=get_settings().database_pool_overflow,
+        pool_timeout=get_settings().database_pool_timeout_seconds,
         pool_recycle=900,
         hide_parameters=True,
         connect_args=connect_args,

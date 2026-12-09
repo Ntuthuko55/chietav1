@@ -209,6 +209,153 @@ def test_mapping_suggestions_require_confirmation_and_validate_required_fields()
     )
     assert errors == ["Map all required template fields before submitting the dataset."]
 
+    # Reporting context is already selected in the upload form, so it need not
+    # also be mapped from workbook columns.
+    app_required_fields = {
+        "indicator_id",
+        "indicator_name",
+        "annual_target",
+        "period_target",
+        "period_actual",
+    }
+    app_mappings = {f"0:{index}": field for index, field in enumerate(app_required_fields)}
+    errors = validate_mappings(
+        app_mappings,
+        set(app_mappings),
+        list(APP_MAPPING_FIELDS),
+        satisfied_required_fields={"financial_year", "reporting_period"},
+    )
+    assert errors == []
+
+
+def test_app_mapping_suggests_wide_dashboard_indicator_headers() -> None:
+    columns = [
+        {"original_name": "Performance Indicator"},
+        {"original_name": "Column 2"},
+        {"original_name": "2026/27"},
+        {"original_name": "Q1 Target"},
+        {"original_name": "Q2 Target"},
+        {"original_name": "Q1 Actual"},
+        {"original_name": "Q2 Actual"},
+    ]
+    suggestions = suggest_mappings(columns, list(APP_MAPPING_FIELDS))
+
+    assert [item["canonical_field"] for item in suggestions] == [
+        "indicator_id",
+        "indicator_name",
+        "annual_target",
+        "period_target",
+        "period_target",
+        "period_actual",
+        "period_actual",
+    ]
+
+
+def test_wide_period_mappings_and_dashboard_summary_are_accepted() -> None:
+    fields = [
+        {"canonical_field": "indicator_id", "required": True},
+        {"canonical_field": "indicator_name", "required": True},
+        {"canonical_field": "annual_target", "required": True},
+        {"canonical_field": "period_target", "required": True},
+        {"canonical_field": "period_actual", "required": True},
+        {"canonical_field": "programme", "required": False},
+    ]
+    groups = {
+        "0:1": "Dashboard",
+        "0:2": "Dashboard",
+        "0:3": "Dashboard",
+        "0:4": "Dashboard",
+        "1:1": "Programme 2",
+        "1:2": "Programme 2",
+        "1:3": "Programme 2",
+        "1:4": "Programme 2",
+        "1:5": "Programme 2",
+        "1:6": "Programme 2",
+        "1:7": "Programme 2",
+    }
+    mappings = {
+        "0:1": "programme",
+        "0:2": "programme",
+        "0:3": "period_target",
+        "0:4": "period_actual",
+        "1:1": "indicator_id",
+        "1:2": "indicator_name",
+        "1:3": "annual_target",
+        "1:4": "period_target",
+        "1:5": "period_target",
+        "1:6": "period_actual",
+        "1:7": "period_actual",
+    }
+
+    assert validate_mappings(
+        mappings,
+        set(groups),
+        fields,
+        source_groups=groups,
+        summary_groups={"Dashboard"},
+    ) == []
+
+
+def test_dashboard_profiler_ignores_target_label_subheaders(tmp_path: Path) -> None:
+    path = tmp_path / "wide_dashboard.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Programme 2"
+    for column, value in enumerate(
+        ["Performance Indicator", None, "2026/27", "Q2 Target", "Q2 Actual"], 1
+    ):
+        sheet.cell(4, column, value)
+    sheet.cell(5, 3, "Annual Target")
+    for column, value in enumerate(["2.1", "Synthetic indicator", 10, 2, 1], 1):
+        sheet.cell(6, column, value)
+    workbook.save(path)
+    workbook.close()
+
+    profile = profile_file(path, "xlsx", path.name, [0], {0: 4})
+    columns = profile["sheets"][0]["columns"]
+
+    assert profile["record_count"] == 1
+    assert columns[2]["original_name"] == "2026/27"
+    assert columns[2]["inferred_type"] == "integer"
+
+
+def test_mapping_validation_allows_same_canonical_fields_on_separate_worksheets() -> None:
+    fields = [
+        {"canonical_field": "indicator_id", "required": True},
+        {"canonical_field": "indicator_name", "required": True},
+    ]
+    source_groups = {
+        "0:1": "Programme 1",
+        "0:2": "Programme 1",
+        "1:1": "Programme 2",
+        "1:2": "Programme 2",
+    }
+    mappings = {
+        "0:1": "indicator_id",
+        "0:2": "indicator_name",
+        "1:1": "indicator_id",
+        "1:2": "indicator_name",
+    }
+
+    assert validate_mappings(
+        mappings,
+        set(source_groups),
+        fields,
+        source_groups=source_groups,
+    ) == []
+
+    mappings["0:2"] = "indicator_id"
+    assert validate_mappings(
+        mappings,
+        set(source_groups),
+        fields,
+        source_groups=source_groups,
+    ) == [
+        "A canonical field can be mapped only once per selected worksheet. "
+        "Duplicates: Programme 1: indicator_id.",
+        "Map all required template fields before submitting the dataset.",
+    ]
+
 
 def test_local_storage_rejects_traversal_and_keeps_objects_under_private_root(
     tmp_path: Path,

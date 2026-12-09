@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   CircleAlert,
   Database,
   FileSpreadsheet,
+  FileText,
   FolderOpen,
   RefreshCw,
   ShieldCheck,
@@ -129,6 +130,17 @@ interface ProfileSheet {
   column_count: number;
   columns: ProfileColumn[];
   excel_error_count: number;
+}
+
+const SUMMARY_WORKSHEET_NAMES = new Set([
+  'dashboard',
+  'dashboard summary',
+  'summary',
+  'programme summary',
+]);
+
+function isSummaryWorksheet(name: string): boolean {
+  return SUMMARY_WORKSHEET_NAMES.has(name.trim().toLocaleLowerCase().replace(/\s+/g, ' '));
 }
 interface UploadSession {
   id: string;
@@ -275,10 +287,13 @@ const blankDraft: WizardDraft = {
     valid_from: '',
     valid_until: '',
     uploader_declaration: 'false',
+    synthetic_test_mode: 'false',
   },
   mapping: { template_id: '', values: {} },
   sensitivity: { classifications: {}, treatments: {} },
 };
+
+const syntheticTestMarker = '[CHIETA_SYNTHETIC_DEVELOPMENT_TEST_ONLY]';
 
 function errorMessage(error: unknown) {
   if (error instanceof CatalogueRequestError) return error.message;
@@ -1481,12 +1496,96 @@ export function CollectionsPage() {
   );
 }
 
+export function CatalogueUploadDraftsPage() {
+  const uploads = useQuery({
+    queryKey: ['catalogue-upload-drafts'],
+    queryFn: () => catalogueRequest<UploadSession[]>('/uploads'),
+  });
+  const drafts = (uploads.data ?? []).filter(
+    (upload) => !['submitted', 'cancelled', 'expired'].includes(upload.status),
+  );
+  const stepNames = [
+    'Upload file',
+    'Select worksheets',
+    'Map columns',
+    'Access and sensitivity',
+    'Review',
+  ];
+
+  return (
+    <main className="catalogue-page">
+      <PageHeading
+        eyebrow="B-04 · CONTROLLED INGESTION"
+        title="My upload drafts"
+        description="Resume an upload you started with this account. Drafts are private to their uploader."
+        action={
+          <Button asChild>
+            <Link to="/catalogue/upload?step=1">
+              <UploadCloud size={16} aria-hidden="true" />
+              Upload data
+            </Link>
+          </Button>
+        }
+      />
+      {uploads.isPending && (
+        <p className="catalogue-loading" role="status">
+          Loading your uploads…
+        </p>
+      )}
+      {uploads.isError && <RequestAlert error={uploads.error} />}
+      {!uploads.isPending && !uploads.isError && drafts.length === 0 && (
+        <CatalogueEmptyState
+          icon="folder"
+          title="No saved uploads"
+          body="Uploads you start or save will appear here. Sign in with the same account that created the upload to resume it."
+          action={
+            <Link className="catalogue-open-link" to="/catalogue/upload?step=1">
+              Start an upload
+            </Link>
+          }
+        />
+      )}
+      {drafts.length > 0 && (
+        <section className="catalogue-queue-list" aria-label="Saved uploads">
+          {drafts.map((upload) => (
+            <article className="catalogue-queue-card catalogue-upload-draft-card" key={upload.id}>
+              <header>
+                <div>
+                  <p className="catalogue-eyebrow">SAVED UPLOAD</p>
+                  <h2>{upload.filename}</h2>
+                  <p>
+                    {formatBytes(upload.file_size)} · Step {upload.current_step} of 5 ·{' '}
+                    {stepNames[upload.current_step - 1] ?? 'Upload file'}
+                  </p>
+                </div>
+                <StatusPill value={upload.status} />
+              </header>
+              <div className="catalogue-upload-draft-actions">
+                <span>Session expires {formatDate(upload.expires_at)}</span>
+                <Button asChild>
+                  <Link
+                    to={`/catalogue/upload?upload_id=${encodeURIComponent(upload.id)}&step=${upload.current_step}`}
+                  >
+                    <FileText size={16} aria-hidden="true" />
+                    Resume draft
+                  </Link>
+                </Button>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+    </main>
+  );
+}
+
 export function CatalogueUploadPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const [success, setSuccess] = useState('');
+  const [draftSaveStatus, setDraftSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [selectedSheets, setSelectedSheets] = useState<number[]>([]);
   const [headerRows, setHeaderRows] = useState<Record<number, number>>({});
   const [draft, setDraft] = useState<WizardDraft>(blankDraft);
@@ -1495,6 +1594,8 @@ export function CatalogueUploadPage() {
   const [templateCode, setTemplateCode] = useState('');
   const [templateName, setTemplateName] = useState('');
   const [templateCategory, setTemplateCategory] = useState('generic');
+  const [bulkSensitivity, setBulkSensitivity] = useState('');
+  const [bulkTreatment, setBulkTreatment] = useState('');
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [submitted, setSubmitted] = useState<{ dataset_id: string; version_number: number } | null>(
     null,
@@ -1528,7 +1629,7 @@ export function CatalogueUploadPage() {
     queryFn: () => catalogueRequest<MappingTemplate[]>('/mapping-templates'),
   });
   const financialYears = useQuery({
-    queryKey: ['catalogue-financial-years'],
+    queryKey: ['financial-years'],
     queryFn: () => identityRequest<FinancialYearOption[]>('/reporting/financial-years'),
   });
   const reportingPeriods = useQuery({
@@ -1546,10 +1647,112 @@ export function CatalogueUploadPage() {
   });
   const upload = uploadQuery.data;
   const uploadWorksheets = upload?.worksheets;
+  const canAutosaveDraft = Boolean(
+    uploadId &&
+      upload?.id === uploadId &&
+      hydratedUploadId.current === uploadId &&
+      ['scanned', 'profiled'].includes(upload?.status ?? ''),
+  );
   const profile = upload?.draft_data?.profile as ProfileResponse | undefined;
   const chosenTemplate = templates.data?.find(
     (template) => template.id === draft.mapping.template_id,
   );
+  const syntheticTestMode = draft.authorisation.synthetic_test_mode === 'true';
+  const selectedPurpose = purposes.data?.find(
+    (purpose) => purpose.id === draft.authorisation.purpose_id,
+  );
+  const submissionBlockers: string[] = [];
+  if (
+    syntheticTestMode &&
+    (!import.meta.env.DEV || selectedPurpose?.code !== 'synthetic_development_qa')
+  )
+    submissionBlockers.push(
+      'Synthetic test mode is available only in local development with the synthetic development purpose.',
+    );
+  if (!draft.overview.name.trim()) submissionBlockers.push('Enter a dataset name.');
+  if (!draft.overview.category_id) submissionBlockers.push('Choose a dataset category.');
+  if (!draft.overview.owner_user_id) submissionBlockers.push('Assign a Data Owner.');
+  if (!draft.overview.description.trim()) submissionBlockers.push('Enter a dataset description.');
+  if (!draft.source.source_organisation.trim())
+    submissionBlockers.push('Enter the source organisation.');
+  if (!draft.source.source_description.trim())
+    submissionBlockers.push('Enter the source description.');
+  if (!draft.authorisation.purpose_id) submissionBlockers.push('Choose an approved data purpose.');
+  if (!syntheticTestMode && !draft.authorisation.reference.trim())
+    submissionBlockers.push('Enter the genuine authorisation reference.');
+  if (!syntheticTestMode && (!draft.authorisation.valid_from || !draft.authorisation.valid_until))
+    submissionBlockers.push('Enter both authorisation validity dates.');
+  else if (
+    !syntheticTestMode &&
+    (draft.authorisation.valid_until < draft.authorisation.valid_from ||
+      draft.authorisation.valid_until < new Date().toISOString().slice(0, 10))
+  )
+    submissionBlockers.push('Use valid authorisation dates that have not expired.');
+  if (!draft.source.financial_year_id || !draft.source.reporting_period_id)
+    submissionBlockers.push('Choose the financial year and reporting period.');
+  if (!syntheticTestMode && upload?.draft_data.evidence?.scan_status !== 'passed')
+    submissionBlockers.push('Attach an authorisation evidence PDF that passed the malware scan.');
+  if (!syntheticTestMode && draft.authorisation.uploader_declaration !== 'true')
+    submissionBlockers.push('Confirm the declaration only if it is true.');
+  const profileColumns =
+    profile?.sheets.flatMap((sheet) =>
+      sheet.columns.map((column) => ({
+        key: `${sheet.worksheet_index}:${column.position}`,
+        name: column.original_name,
+      })),
+    ) ?? [];
+  const unclassifiedColumns = profileColumns.filter(
+    ({ key }) =>
+      !draft.sensitivity.classifications[key] ||
+      draft.sensitivity.classifications[key] === 'unclassified',
+  ).length;
+  if (unclassifiedColumns && !syntheticTestMode)
+    submissionBlockers.push(
+      `Classify the sensitivity of all columns; ${unclassifiedColumns} remain unclassified.`,
+    );
+  const untreatedColumns = profileColumns.filter(
+    ({ key }) => !draft.sensitivity.treatments[key],
+  ).length;
+  if (untreatedColumns && !syntheticTestMode)
+    submissionBlockers.push(`Choose a treatment for all columns; ${untreatedColumns} remain.`);
+  if (chosenTemplate) {
+    const requiredFields = chosenTemplate.fields
+      .filter(
+        (field) =>
+          field.required && !['financial_year', 'reporting_period'].includes(field.canonical_field),
+      )
+      .map((field) => field.canonical_field);
+    const sheetsWithMissingFields =
+      profile?.sheets.flatMap((sheet) => {
+        if (isSummaryWorksheet(sheet.worksheet_name)) return [];
+        const prefix = `${sheet.worksheet_index}:`;
+        const sheetMappings = Object.entries(draft.mapping.values).filter(
+          ([key, value]) => key.startsWith(prefix) && value,
+        );
+        const mappedValues = sheetMappings.map(([, value]) => value!);
+        const mappedFields = new Set(mappedValues);
+        const missingFields = requiredFields.filter((field) => !mappedFields.has(field));
+        const duplicates = [
+          ...new Set(
+            mappedValues.filter(
+              (value, index) =>
+                !['period_target', 'period_actual'].includes(value) &&
+                mappedValues.indexOf(value) !== index,
+            ),
+          ),
+        ];
+        return [
+          ...(missingFields.length
+            ? [`${sheet.worksheet_name}: missing ${missingFields.join(', ')}`]
+            : []),
+          ...(duplicates.length
+            ? [`${sheet.worksheet_name}: duplicate mappings for ${duplicates.join(', ')}`]
+            : []),
+        ];
+      }) ?? [];
+    if (sheetsWithMissingFields.length)
+      submissionBlockers.push(`Fix worksheet mappings: ${sheetsWithMissingFields.join('; ')}.`);
+  }
 
   useEffect(() => {
     if (!upload || hydratedUploadId.current === upload.id) return;
@@ -1624,7 +1827,7 @@ export function CatalogueUploadPage() {
     setStep(nextStep);
     setSearchParams(params, { replace: true });
   };
-  const saveDraft = async (nextStep: number) => {
+  const saveDraft = useCallback(async (nextStep: number, refreshDraftLists = true) => {
     if (!uploadId) return;
     const draftData = {
       overview: draft.overview,
@@ -1638,8 +1841,26 @@ export function CatalogueUploadPage() {
       csrfToken: session?.csrf_token,
       body: { current_step: nextStep, draft_data: draftData },
     });
-    await queryClient.invalidateQueries({ queryKey: ['catalogue-upload', uploadId] });
-  };
+    if (refreshDraftLists) {
+      await queryClient.invalidateQueries({ queryKey: ['catalogue-upload', uploadId] });
+      await queryClient.invalidateQueries({ queryKey: ['catalogue-upload-drafts'] });
+    }
+  }, [draft, queryClient, session?.csrf_token, uploadId]);
+
+  useEffect(() => {
+    if (!canAutosaveDraft) return;
+    const timer = window.setTimeout(() => {
+      setDraftSaveStatus('saving');
+      void saveDraft(step, false)
+        .then(() => setDraftSaveStatus('saved'))
+        .catch((caught) => {
+          setDraftSaveStatus('error');
+          setError(caught);
+        });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [canAutosaveDraft, draft, saveDraft, step]);
+
   const saveCurrentDraft = async () => {
     setError(null);
     setSuccess('');
@@ -1703,6 +1924,7 @@ export function CatalogueUploadPage() {
         { method: 'POST', csrfToken: session.csrf_token },
       );
       await queryClient.invalidateQueries({ queryKey: ['catalogue-upload', created.id] });
+      await queryClient.invalidateQueries({ queryKey: ['catalogue-upload-drafts'] });
       setProgress(100);
       if (completed.status === 'scanned') {
         setSuccess('File uploaded, scanned and ready for worksheet selection.');
@@ -1728,6 +1950,7 @@ export function CatalogueUploadPage() {
         { method: 'POST', csrfToken: session.csrf_token },
       );
       await queryClient.invalidateQueries({ queryKey: ['catalogue-upload', uploadId] });
+      await queryClient.invalidateQueries({ queryKey: ['catalogue-upload-drafts'] });
       if (result.status === 'scanned') setRoute(2, uploadId);
     } catch (caught) {
       setError(caught);
@@ -1747,6 +1970,7 @@ export function CatalogueUploadPage() {
       setRoute(1, null);
       setSuccess('The upload was cancelled and its temporary files were removed.');
       await queryClient.invalidateQueries({ queryKey: ['catalogue-upload', uploadId] });
+      await queryClient.invalidateQueries({ queryKey: ['catalogue-upload-drafts'] });
     } catch (caught) {
       setError(caught);
     }
@@ -1762,6 +1986,7 @@ export function CatalogueUploadPage() {
         body: { selected_sheet_indexes: selectedSheets, header_rows: headerRows },
       });
       await queryClient.invalidateQueries({ queryKey: ['catalogue-upload', uploadId] });
+      await queryClient.invalidateQueries({ queryKey: ['catalogue-upload-drafts'] });
       setRoute(3, uploadId);
     } catch (caught) {
       setError(caught);
@@ -1812,7 +2037,7 @@ export function CatalogueUploadPage() {
     setError(null);
     try {
       const fields = chosenTemplate.fields.map((field) => {
-        const aliases = profile.sheets.flatMap((sheet) =>
+        const aliases = profile.sheets.filter((sheet) => !isSummaryWorksheet(sheet.worksheet_name)).flatMap((sheet) =>
           sheet.columns
             .filter(
               (column) =>
@@ -1848,7 +2073,7 @@ export function CatalogueUploadPage() {
     setError(null);
     try {
       const fields = chosenTemplate.fields.map((field) => {
-        const aliases = profile.sheets.flatMap((sheet) =>
+        const aliases = profile.sheets.filter((sheet) => !isSummaryWorksheet(sheet.worksheet_name)).flatMap((sheet) =>
           sheet.columns
             .filter(
               (column) =>
@@ -1892,6 +2117,14 @@ export function CatalogueUploadPage() {
     if (!uploadId || !session?.csrf_token) return;
     setError(null);
     try {
+      const columnKeys =
+        profile?.sheets.flatMap((sheet) =>
+          sheet.columns.map((column) => `${sheet.worksheet_index}:${column.position}`),
+        ) ?? [];
+      const testFrom = new Date();
+      const testUntil = new Date(testFrom.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const testConditions =
+        `${syntheticTestMarker} I am using a manifest-verified synthetic fixture for local workflow testing. ${draft.authorisation.conditions}`.trim();
       const result = await catalogueRequest<{ dataset_id: string; version_number: number }>(
         `/uploads/${encodeURIComponent(uploadId)}/submit`,
         {
@@ -1910,23 +2143,35 @@ export function CatalogueUploadPage() {
             financial_year_id: draft.source.financial_year_id,
             reporting_period_id: draft.source.reporting_period_id,
             purpose_id: draft.authorisation.purpose_id,
-            lawful_basis: draft.authorisation.lawful_basis,
-            reference: draft.authorisation.reference,
+            lawful_basis: syntheticTestMode ? 'not_applicable' : draft.authorisation.lawful_basis,
+            reference: syntheticTestMode ? 'SYNTHETIC-DEV-TEST' : draft.authorisation.reference,
             student_access: draft.authorisation.student_access,
-            conditions: draft.authorisation.conditions,
-            valid_from: draft.authorisation.valid_from,
-            valid_until: draft.authorisation.valid_until,
-            uploader_declaration: draft.authorisation.uploader_declaration === 'true',
+            conditions: syntheticTestMode ? testConditions : draft.authorisation.conditions,
+            valid_from: syntheticTestMode
+              ? testFrom.toISOString().slice(0, 10)
+              : draft.authorisation.valid_from,
+            valid_until: syntheticTestMode
+              ? testUntil.toISOString().slice(0, 10)
+              : draft.authorisation.valid_until,
+            uploader_declaration: syntheticTestMode
+              ? false
+              : draft.authorisation.uploader_declaration === 'true',
             mapping_template_id: draft.mapping.template_id || null,
             mappings: draft.mapping.values,
-            classifications: draft.sensitivity.classifications,
-            treatments: draft.sensitivity.treatments,
+            classifications: syntheticTestMode
+              ? Object.fromEntries(columnKeys.map((key) => [key, 'internal']))
+              : draft.sensitivity.classifications,
+            treatments: syntheticTestMode
+              ? Object.fromEntries(columnKeys.map((key) => [key, 'review']))
+              : draft.sensitivity.treatments,
           },
         },
       );
       setSubmitted(result);
       setSuccess(
-        'Dataset submitted. It remains unavailable for analysis until the assigned Data Owner decides.',
+        syntheticTestMode
+          ? 'Synthetic development test submitted for Data Owner workflow review. It is not an operational authorisation.'
+          : 'Dataset submitted. It remains unavailable for analysis until the assigned Data Owner decides.',
       );
       await queryClient.invalidateQueries({ queryKey: ['my-datasets'] });
     } catch (caught) {
@@ -1981,6 +2226,11 @@ export function CatalogueUploadPage() {
         eyebrow="B-04 · CONTROLLED INGESTION"
         title="Upload a dataset"
         description="Save progress between steps. File contents stay server-side and are scanned before they can be profiled."
+        action={
+          <Button asChild variant="secondary">
+            <Link to="/catalogue/drafts">My upload drafts</Link>
+          </Button>
+        }
       />
       <nav className="catalogue-stepper" aria-label="Upload steps">
         {steps.map((label, index) => {
@@ -2003,6 +2253,18 @@ export function CatalogueUploadPage() {
       {success && (
         <p className="catalogue-success" role="status">
           {success}
+        </p>
+      )}
+      {draftSaveStatus !== 'idle' && uploadId && (
+        <p
+          className={draftSaveStatus === 'error' ? 'catalogue-alert' : 'catalogue-success'}
+          role={draftSaveStatus === 'error' ? 'alert' : 'status'}
+        >
+          {draftSaveStatus === 'saving'
+            ? 'Saving upload progress…'
+            : draftSaveStatus === 'saved'
+              ? 'Upload progress saved.'
+              : 'Upload progress could not be saved. Check your session, then save the draft again.'}
         </p>
       )}
       {uploadQuery.isFetching && uploadId && <p role="status">Restoring your saved upload…</p>}
@@ -2204,10 +2466,19 @@ export function CatalogueUploadPage() {
             </select>
           </label>
           {chosenTemplate && (
-            <p className="catalogue-note">
-              Suggestions are generated from column names. Review every choice before submission;
-              they do not imply approval of the template.
-            </p>
+            <>
+              <p className="catalogue-note">
+                Suggestions are generated from column names. Review every choice before submission;
+                they do not imply approval of the template.
+              </p>
+              {chosenTemplate.fields.some((field) => field.canonical_field === 'indicator_id') && (
+                <p className="catalogue-note">
+                  Wide APP workbooks are supported: map each quarter’s target and actual columns
+                  to the matching fields. The processor keeps their quarter labels distinct, and
+                  summary tabs do not need indicator ID or name mappings.
+                </p>
+              )}
+            </>
           )}
           <div className="catalogue-profile-list">
             {profile.sheets.map((sheet) => (
@@ -2371,6 +2642,35 @@ export function CatalogueUploadPage() {
             Assign an active Data Owner. The request is not available for analysis until that owner
             approves it.
           </p>
+          {import.meta.env.DEV && selectedPurpose?.code === 'synthetic_development_qa' && (
+            <label className="catalogue-synthetic-test-toggle">
+              <input
+                type="checkbox"
+                checked={syntheticTestMode}
+                onChange={(event) =>
+                  setText(
+                    'authorisation',
+                    'synthetic_test_mode',
+                    String(event.currentTarget.checked),
+                  )
+                }
+              />
+              <span>
+                <strong>Local synthetic workflow test</strong>
+                <small>
+                  Available only for a hash-verified repository fixture. It skips real authorisation
+                  evidence, dates and column decisions, labels the request as synthetic and still
+                  sends it to the assigned Data Owner for review.
+                </small>
+              </span>
+            </label>
+          )}
+          {syntheticTestMode && (
+            <div className="catalogue-synthetic-test-note" role="note">
+              Test mode does not create an operational authorisation. The server applies a short
+              local test window and conservative column handling after verifying the fixture.
+            </div>
+          )}
           <div className="catalogue-form-grid">
             <label>
               <span>Dataset name *</span>
@@ -2522,32 +2822,36 @@ export function CatalogueUploadPage() {
                 <small>No approved purposes are configured for this environment.</small>
               )}
             </label>
-            <label>
-              <span>Lawful basis *</span>
-              <select
-                value={draft.authorisation.lawful_basis}
-                onChange={(event) =>
-                  setText('authorisation', 'lawful_basis', event.currentTarget.value)
-                }
-              >
-                <option value="not_applicable">Not applicable</option>
-                <option value="public_function">Public function</option>
-                <option value="consent">Consent</option>
-                <option value="legal_obligation">Legal obligation</option>
-                <option value="contract">Contract</option>
-              </select>
-            </label>
-            <label>
-              <span>Authorisation reference *</span>
-              <input
-                required
-                maxLength={120}
-                value={draft.authorisation.reference}
-                onChange={(event) =>
-                  setText('authorisation', 'reference', event.currentTarget.value)
-                }
-              />
-            </label>
+            {!syntheticTestMode && (
+              <>
+                <label>
+                  <span>Lawful basis *</span>
+                  <select
+                    value={draft.authorisation.lawful_basis}
+                    onChange={(event) =>
+                      setText('authorisation', 'lawful_basis', event.currentTarget.value)
+                    }
+                  >
+                    <option value="not_applicable">Not applicable</option>
+                    <option value="public_function">Public function</option>
+                    <option value="consent">Consent</option>
+                    <option value="legal_obligation">Legal obligation</option>
+                    <option value="contract">Contract</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Authorisation reference *</span>
+                  <input
+                    required
+                    maxLength={120}
+                    value={draft.authorisation.reference}
+                    onChange={(event) =>
+                      setText('authorisation', 'reference', event.currentTarget.value)
+                    }
+                  />
+                </label>
+              </>
+            )}
             <label>
               <span>Student access</span>
               <select
@@ -2561,28 +2865,34 @@ export function CatalogueUploadPage() {
                 <option value="aggregated_only">Aggregated only</option>
               </select>
             </label>
-            <label>
-              <span>Access valid from *</span>
-              <input
-                type="date"
-                required
-                value={draft.authorisation.valid_from}
-                onChange={(event) =>
-                  setText('authorisation', 'valid_from', event.currentTarget.value)
-                }
-              />
-            </label>
-            <label>
-              <span>Access valid until *</span>
-              <input
-                type="date"
-                required
-                value={draft.authorisation.valid_until}
-                onChange={(event) =>
-                  setText('authorisation', 'valid_until', event.currentTarget.value)
-                }
-              />
-            </label>
+            {!syntheticTestMode && (
+              <>
+                <label>
+                  <span>Access valid from *</span>
+                  <input
+                    type="date"
+                    required
+                    value={draft.authorisation.valid_from}
+                    onChange={(event) =>
+                      setText('authorisation', 'valid_from', event.currentTarget.value)
+                    }
+                  />
+                  <small>Use the start date recorded in the authorisation.</small>
+                </label>
+                <label>
+                  <span>Access valid until *</span>
+                  <input
+                    type="date"
+                    required
+                    value={draft.authorisation.valid_until}
+                    onChange={(event) =>
+                      setText('authorisation', 'valid_until', event.currentTarget.value)
+                    }
+                  />
+                  <small>Use the expiry date recorded in the authorisation.</small>
+                </label>
+              </>
+            )}
             <label className="span-two">
               <span>Requested access conditions</span>
               <textarea
@@ -2596,106 +2906,191 @@ export function CatalogueUploadPage() {
             </label>
           </div>
           <h3>Classify each column</h3>
-          <p>
-            Automatic detection is advisory. Confirm a sensitivity level and treatment for each
-            field.
-          </p>
-          <div className="catalogue-treatment-list">
-            {profile.sheets.flatMap((sheet) =>
-              sheet.columns.map((column) => {
-                const key = `${sheet.worksheet_index}:${column.position}`;
-                return (
-                  <div key={key}>
-                    <span>
-                      <strong>{column.original_name}</strong>
-                      <small>
-                        {sheet.worksheet_name} ·{' '}
-                        {column.sensitivity_suggestions.length
-                          ? `Suggested: ${column.sensitivity_suggestions.join(', ').replaceAll('_', ' ')}`
-                          : 'No automatic suggestion'}
-                      </small>
-                    </span>
-                    <label>
-                      <span>Sensitivity</span>
-                      <select
-                        value={draft.sensitivity.classifications[key] ?? 'unclassified'}
-                        onChange={(event) =>
-                          setDraft((current) => ({
-                            ...current,
-                            sensitivity: {
-                              ...current.sensitivity,
-                              classifications: {
-                                ...current.sensitivity.classifications,
-                                [key]: event.currentTarget.value,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        {[
-                          'unclassified',
-                          'public',
-                          'internal',
-                          'restricted',
-                          'highly_restricted',
-                        ].map((value) => (
-                          <option key={value} value={value}>
-                            {value.replaceAll('_', ' ')}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Treatment</span>
-                      <select
-                        value={draft.sensitivity.treatments[key] ?? 'review'}
-                        onChange={(event) =>
-                          setDraft((current) => ({
-                            ...current,
-                            sensitivity: {
-                              ...current.sensitivity,
-                              treatments: {
-                                ...current.sensitivity.treatments,
-                                [key]: event.currentTarget.value,
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        {['review', 'mask', 'pseudonymise', 'generalise', 'drop', 'show'].map(
-                          (value) => (
-                            <option key={value} value={value}>
-                              {value}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </label>
-                  </div>
-                );
-              }),
-            )}
-          </div>
+          {syntheticTestMode ? (
+            <p className="catalogue-synthetic-test-note">
+              The server will set all columns to internal sensitivity and review treatment for this
+              verified synthetic workflow test.
+            </p>
+          ) : (
+            <>
+              <p>
+                Automatic detection is advisory. Confirm a sensitivity level and treatment for each
+                field.
+              </p>
+              <fieldset className="catalogue-bulk-classification">
+                <legend>Apply one decision to every column</legend>
+                <p>
+                  Use this only when the same sensitivity and treatment genuinely apply to all
+                  columns. You can still set individual columns below.
+                </p>
+                <label>
+                  <span>Sensitivity for all columns</span>
+                  <select
+                    aria-label="Sensitivity for all columns"
+                    value={bulkSensitivity}
+                    onChange={(event) => setBulkSensitivity(event.currentTarget.value)}
+                  >
+                    <option value="">Choose sensitivity</option>
+                    {['public', 'internal', 'restricted', 'highly_restricted'].map((value) => (
+                      <option key={value} value={value}>
+                        {value.replaceAll('_', ' ')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Treatment for all columns</span>
+                  <select
+                    aria-label="Treatment for all columns"
+                    value={bulkTreatment}
+                    onChange={(event) => setBulkTreatment(event.currentTarget.value)}
+                  >
+                    <option value="">Choose treatment</option>
+                    {['review', 'mask', 'pseudonymise', 'generalise', 'drop', 'show'].map(
+                      (value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <Button
+                  variant="secondary"
+                  disabled={!bulkSensitivity || !bulkTreatment}
+                  onClick={() => {
+                    const keys = profile.sheets.flatMap((sheet) =>
+                      sheet.columns.map((column) => `${sheet.worksheet_index}:${column.position}`),
+                    );
+                    setDraft((current) => ({
+                      ...current,
+                      sensitivity: {
+                        classifications: {
+                          ...current.sensitivity.classifications,
+                          ...Object.fromEntries(keys.map((key) => [key, bulkSensitivity])),
+                        },
+                        treatments: {
+                          ...current.sensitivity.treatments,
+                          ...Object.fromEntries(keys.map((key) => [key, bulkTreatment])),
+                        },
+                      },
+                    }));
+                    const columnLabel = keys.length === 1 ? 'column' : 'columns';
+                    setSuccess(
+                      `Applied ${bulkSensitivity.replaceAll('_', ' ')} and ${bulkTreatment} to ${keys.length} ${columnLabel}. Review the individual rows before continuing.`,
+                    );
+                  }}
+                >
+                  Apply to all columns
+                </Button>
+              </fieldset>
+              <div className="catalogue-treatment-list">
+                {profile.sheets.flatMap((sheet) =>
+                  sheet.columns.map((column) => {
+                    const key = `${sheet.worksheet_index}:${column.position}`;
+                    return (
+                      <div key={key}>
+                        <span>
+                          <strong>{column.original_name}</strong>
+                          <small>
+                            {sheet.worksheet_name} ·{' '}
+                            {column.sensitivity_suggestions.length
+                              ? `Suggested: ${column.sensitivity_suggestions.join(', ').replaceAll('_', ' ')}`
+                              : 'No automatic suggestion'}
+                          </small>
+                        </span>
+                        <label>
+                          <span>Sensitivity</span>
+                          <select
+                            value={draft.sensitivity.classifications[key] ?? 'unclassified'}
+                            onChange={(event) =>
+                              setDraft((current) => ({
+                                ...current,
+                                sensitivity: {
+                                  ...current.sensitivity,
+                                  classifications: {
+                                    ...current.sensitivity.classifications,
+                                    [key]: event.currentTarget.value,
+                                  },
+                                },
+                              }))
+                            }
+                          >
+                            {[
+                              'unclassified',
+                              'public',
+                              'internal',
+                              'restricted',
+                              'highly_restricted',
+                            ].map((value) => (
+                              <option key={value} value={value}>
+                                {value.replaceAll('_', ' ')}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          <span>Treatment</span>
+                          <select
+                            value={draft.sensitivity.treatments[key] ?? 'review'}
+                            onChange={(event) =>
+                              setDraft((current) => ({
+                                ...current,
+                                sensitivity: {
+                                  ...current.sensitivity,
+                                  treatments: {
+                                    ...current.sensitivity.treatments,
+                                    [key]: event.currentTarget.value,
+                                  },
+                                },
+                              }))
+                            }
+                          >
+                            {['review', 'mask', 'pseudonymise', 'generalise', 'drop', 'show'].map(
+                              (value) => (
+                                <option key={value} value={value}>
+                                  {value}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                      </div>
+                    );
+                  }),
+                )}
+              </div>
+            </>
+          )}
           <fieldset className="catalogue-evidence">
             <legend>Authorisation evidence</legend>
-            <p>A scanned approval PDF is required for every submission.</p>
-            <label>
-              <span>PDF evidence (maximum 10 MiB)</span>
-              <input
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(event) => setEvidenceFile(event.currentTarget.files?.[0] ?? null)}
-              />
-            </label>
-            {evidenceFile && (
-              <Button variant="secondary" onClick={() => void uploadEvidence()}>
-                Upload and scan evidence
-              </Button>
-            )}
-            {upload.draft_data.evidence && (
-              <p className="catalogue-success">
-                Scanned evidence attached: {upload.draft_data.evidence.filename}
+            {syntheticTestMode ? (
+              <p className="catalogue-synthetic-test-note">
+                Not collected in synthetic test mode. Do not attach a mock PDF as real approval
+                evidence.
               </p>
+            ) : (
+              <>
+                <p>A scanned approval PDF is required for every submission.</p>
+                <label>
+                  <span>PDF evidence (maximum 10 MiB)</span>
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={(event) => setEvidenceFile(event.currentTarget.files?.[0] ?? null)}
+                  />
+                </label>
+                {evidenceFile && (
+                  <Button variant="secondary" onClick={() => void uploadEvidence()}>
+                    Upload and scan evidence
+                  </Button>
+                )}
+                {upload.draft_data.evidence && (
+                  <p className="catalogue-success">
+                    Scanned evidence attached: {upload.draft_data.evidence.filename}
+                  </p>
+                )}
+              </>
             )}
           </fieldset>
           <div className="catalogue-wizard-actions">
@@ -2747,7 +3142,11 @@ export function CatalogueUploadPage() {
                 {purposes.data?.find((item) => item.id === draft.authorisation.purpose_id)?.name ??
                   'Approved purpose required'}
               </span>
-              <small>{draft.authorisation.reference || 'Authorisation reference required'}</small>
+              <small>
+                {syntheticTestMode
+                  ? 'Synthetic development test; no operational authorisation'
+                  : draft.authorisation.reference || 'Authorisation reference required'}
+              </small>
             </article>
             <article>
               <p className="catalogue-eyebrow">STRUCTURE</p>
@@ -2770,59 +3169,61 @@ export function CatalogueUploadPage() {
               Data Owner decides.
             </p>
           </div>
+          {syntheticTestMode && (
+            <div className="catalogue-synthetic-test-note" role="note">
+              This submission is a synthetic local workflow test. It will be clearly marked and
+              routed for Data Owner review; it does not assert legal approval or permit operational
+              data use.
+            </div>
+          )}
+          {submissionBlockers.length > 0 && (
+            <div className="catalogue-alert catalogue-submission-blockers" role="status">
+              <CircleAlert size={18} aria-hidden="true" />
+              <div>
+                <strong>Complete these items before submitting</strong>
+                <ul>
+                  {submissionBlockers.map((blocker) => (
+                    <li key={blocker}>{blocker}</li>
+                  ))}
+                </ul>
+                <Button variant="secondary" onClick={() => setRoute(4)}>
+                  Return to access and sensitivity
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="catalogue-wizard-actions">
             <Button variant="secondary" onClick={() => setRoute(4)}>
               Back
             </Button>
-            <Button
-              disabled={
-                !draft.overview.name ||
-                !draft.overview.category_id ||
-                !draft.overview.owner_user_id ||
-                !draft.source.source_organisation ||
-                !draft.source.source_description ||
-                !draft.authorisation.purpose_id ||
-                !draft.authorisation.reference ||
-                !draft.authorisation.valid_from ||
-                !draft.authorisation.valid_until ||
-                !draft.source.financial_year_id ||
-                !draft.source.reporting_period_id ||
-                !upload.draft_data.evidence ||
-                draft.authorisation.uploader_declaration !== 'true' ||
-                profile.sheets.some((sheet) =>
-                  sheet.columns.some((column) => {
-                    const key = `${sheet.worksheet_index}:${column.position}`;
-                    return (
-                      !draft.sensitivity.classifications[key] ||
-                      draft.sensitivity.classifications[key] === 'unclassified' ||
-                      !draft.sensitivity.treatments[key]
-                    );
-                  }),
-                )
-              }
-              onClick={() => void submitDataset()}
-            >
+            <Button disabled={submissionBlockers.length > 0} onClick={() => void submitDataset()}>
               Submit for Data Owner review
               <ArrowRight size={15} />
             </Button>
           </div>
-          <label className="catalogue-checkbox catalogue-declaration">
-            <input
-              type="checkbox"
-              checked={draft.authorisation.uploader_declaration === 'true'}
-              onChange={(event) =>
-                setText(
-                  'authorisation',
-                  'uploader_declaration',
-                  String(event.currentTarget.checked),
-                )
-              }
-            />
-            <span>
-              I confirm that the authorised Data Owner supplied this extract and that it is complete
-              for the stated reporting period.
-            </span>
-          </label>
+          {syntheticTestMode ? (
+            <p className="catalogue-synthetic-test-note">
+              The real Data Owner attestation is not made or recorded for this synthetic test.
+            </p>
+          ) : (
+            <label className="catalogue-checkbox catalogue-declaration">
+              <input
+                type="checkbox"
+                checked={draft.authorisation.uploader_declaration === 'true'}
+                onChange={(event) =>
+                  setText(
+                    'authorisation',
+                    'uploader_declaration',
+                    String(event.currentTarget.checked),
+                  )
+                }
+              />
+              <span>
+                I confirm that the authorised Data Owner supplied this extract and that it is
+                complete for the stated reporting period.
+              </span>
+            </label>
+          )}
         </section>
       )}
       {uploadId && upload && upload.status === 'scanned' && step > 1 && (
