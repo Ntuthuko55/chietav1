@@ -35,6 +35,7 @@ data/**
 !data/*/
 !data/*/.gitkeep
 !data/synthetic/
+!data/synthetic/manifest.json
 !data/synthetic/predictive/
 !data/synthetic/predictive/README.md
 !data/synthetic/predictive/manifest.json
