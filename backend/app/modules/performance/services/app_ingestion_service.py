@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.modules.catalogue.models import MappingTemplateField
@@ -17,7 +18,10 @@ FIELD_ALIASES = {
 
 
 def mapping_configuration(
-    fields: list[MappingTemplateField], selected_sheet_names: list[str], reporting_period: str
+    fields: list[MappingTemplateField],
+    selected_sheet_names: list[str],
+    reporting_period: str,
+    source_mappings: list[dict[str, str | None]] | None = None,
 ) -> dict[str, Any]:
     period = reporting_period.upper()
     if period not in {"Q1", "Q2", "Q3", "Q4"}:
@@ -26,17 +30,40 @@ def mapping_configuration(
     actual_field = f"{period.lower()}_actual"
     aliases: dict[str, set[str]] = {}
     required: set[str] = {"indicator_id", "indicator_name", "annual_target"}
+    source_aliases: dict[str, set[str]] = {}
+    for item in source_mappings or []:
+        canonical = item.get("canonical_field")
+        source_name = item.get("source_column")
+        if canonical and source_name:
+            source_aliases.setdefault(canonical, set()).add(source_name)
     for field in fields:
         canonical = FIELD_ALIASES.get(field.canonical_field, field.canonical_field)
-        if canonical == "period_target":
-            canonical = target_field
-        elif canonical == "period_actual":
-            canonical = actual_field
-        if canonical not in ALIASES:
-            continue
-        aliases.setdefault(canonical, set()).update(str(alias) for alias in (field.aliases or []))
+        field_aliases = {str(alias) for alias in (field.aliases or [])}
+        field_aliases.update(source_aliases.get(field.canonical_field, set()))
+        if canonical in {"period_target", "period_actual"}:
+            for alias in field_aliases:
+                normalised = re.sub(r"\s+", " ", alias.strip().casefold().replace("_", " "))
+                quarter = re.search(r"\bq([1-4])\b|\bquarter\s*([1-4])\b", normalised)
+                if quarter:
+                    quarter_number = next(value for value in quarter.groups() if value)
+                    measure = "target" if canonical == "period_target" else "actual"
+                    period_field = f"q{quarter_number}_{measure}"
+                elif "six month" in normalised or "six-month" in normalised:
+                    if canonical == "period_actual":
+                        period_field = "cumulative_actual"
+                    else:
+                        # Six-month targets do not represent a single quarter target.
+                        continue
+                else:
+                    period_field = target_field if canonical == "period_target" else actual_field
+                aliases.setdefault(period_field, set()).add(alias)
+        elif canonical in ALIASES:
+            aliases.setdefault(canonical, set()).update(field_aliases)
         if field.required:
-            required.add(canonical)
+            if canonical in {"period_target", "period_actual"}:
+                required.add(target_field if canonical == "period_target" else actual_field)
+            elif canonical in ALIASES:
+                required.add(canonical)
     summary_sheets = [
         name for name in selected_sheet_names if name.strip().lower() in SUMMARY_NAMES
     ]

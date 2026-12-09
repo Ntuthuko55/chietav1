@@ -25,6 +25,24 @@ def test_required_roles_always_trigger_mfa() -> None:
     assert not role_requires_mfa({"Analyst"}, ["Administrator", "Data Owner"])
 
 
+def test_database_pool_defaults_allow_normal_local_request_bursts() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.database_pool_size == 5
+    assert settings.database_pool_overflow == 5
+    assert settings.database_pool_timeout_seconds == 20
+
+
+def test_development_session_idle_timeout_is_one_hour() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.session_idle_minutes == 60
+    assert settings.admin_idle_minutes == 60
+
+
+def test_database_pool_rejects_invalid_limits() -> None:
+    with pytest.raises(ValidationError, match="Database pool limits"):
+        Settings(_env_file=None, database_pool_size=0)
+
+
 def test_database_url_accepts_postgresql_and_disables_no_driver_support() -> None:
     normalized = normalize_database_url("postgresql://unit:unit-secret@localhost:5432/chieta")
     parsed = make_url(normalized)

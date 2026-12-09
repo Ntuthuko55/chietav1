@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import { environment } from '../../config/environment';
 import { identityRequest } from '../../api/client/identity';
+import { useIdentity } from '../../app/providers/IdentityProvider';
 import { performanceRequest } from '../../api/client/performance';
 import { Button } from '../../components/buttons';
 import { DistributionChart, PerformanceTrendChart, ProgrammeStatusChart, TargetActualChart } from './PerformanceVisuals';
@@ -33,7 +34,11 @@ type Overview = {
 type Scorecard = { items: RecordRow[]; total: number; page: number; page_size: number; data_origin: string | null };
 type RuleConfig = { id?: string; robot_id: string; label: string; description: string; colour: string; minimum: string | null; maximum: string | null; direction: string; methodology?: string | null; priority: number; enabled: boolean };
 type RuleSet = { id: string; version: number; status: string; provisional: boolean; change_rationale: string; effective_financial_year?: string | null; effective_reporting_period?: string | null; rules: RuleConfig[] };
-const fmt = (v: unknown) => v === null || v === undefined || v === '' ? '—' : String(v);
+const fmt = (v: unknown) => {
+  if (v === null || v === undefined || v === '') return '—';
+  const value = String(v);
+  return /^[+-]?0(?:\.0+)?e[+-]?\d+$/i.test(value) ? '0' : value;
+};
 const querySuffix = (params: URLSearchParams) => params.toString() ? `?${params.toString()}` : '';
 
 function usePerformanceFilters() {
@@ -137,6 +142,6 @@ export function StatusRulesConfiguration() {
 }
 
 function useCsrfToken() {
-  const identity = useQuery({ queryKey: ['identity-session'], queryFn: () => identityRequest<{ csrf_token?: string }>('/auth/session') });
-  return { csrfToken: identity.data?.csrf_token };
+  const { session } = useIdentity();
+  return { csrfToken: session?.csrf_token };
 }

@@ -1,6 +1,9 @@
+import inspect
+
 from fastapi.testclient import TestClient
 
 import app.db.session as db_session
+from app.api.v1.endpoints.status import get_status
 from app.main import app
 
 
@@ -42,3 +45,7 @@ def test_openapi_is_served_at_the_documented_location() -> None:
 
     assert response.status_code == 200
     assert "/api/v1/health" in response.json()["paths"]
+
+
+def test_status_handler_does_not_run_sync_database_check_on_event_loop() -> None:
+    assert not inspect.iscoroutinefunction(get_status)

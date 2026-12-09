@@ -207,7 +207,7 @@ def _new_session(
         UserSession.user_id == user.id,
         UserSession.revoked_at.is_(None),
     ).update({UserSession.revoked_at: now}, synchronize_session=False)
-    if mfa_verified:
+    if mfa_verified or settings.environment == "development":
         idle_expiry = min(now + timedelta(minutes=idle_minutes), absolute_expiry)
     else:
         idle_expiry = min(now + timedelta(minutes=10), absolute_expiry)

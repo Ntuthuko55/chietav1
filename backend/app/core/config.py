@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     docs_enabled: bool = True
     database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")
+    database_pool_size: int = 5
+    database_pool_overflow: int = 5
+    database_pool_timeout_seconds: int = 20
     session_secret: SecretStr | None = None
     mfa_encryption_key: SecretStr | None = None
     local_auth_enabled: bool = True
@@ -49,8 +52,8 @@ class Settings(BaseSettings):
     allow_owner_self_authorisation: bool = False
     session_cookie_name: str = "chieta_session"
     csrf_cookie_name: str = "chieta_csrf"
-    session_idle_minutes: int = 30
-    admin_idle_minutes: int = 15
+    session_idle_minutes: int = 60
+    admin_idle_minutes: int = 60
     session_absolute_hours: int = 12
     session_warning_minutes: int = 2
     login_failure_limit: int = 5
@@ -59,6 +62,7 @@ class Settings(BaseSettings):
     mfa_required_roles: list[str] = ["Administrator", "Data Owner"]
     oidc_mfa_amr_values: list[str] = ["mfa", "otp"]
     seed_enabled: bool = False
+    synthetic_test_submissions_enabled: bool = False
 
     @field_validator("oidc_recovery_url", mode="before")
     @classmethod
@@ -107,6 +111,12 @@ class Settings(BaseSettings):
     def validate_security_settings(self) -> "Settings":
         if self.max_upload_bytes < 1 or self.upload_chunk_bytes < 1:
             raise ValueError("Upload size limits must be positive")
+        if (
+            self.database_pool_size < 1
+            or self.database_pool_overflow < 0
+            or self.database_pool_timeout_seconds < 1
+        ):
+            raise ValueError("Database pool limits must be positive (overflow may be zero)")
         if self.upload_chunk_bytes > self.max_upload_bytes:
             raise ValueError("Upload chunks cannot exceed the maximum file size")
         if self.clamav_port not in range(1, 65536) or self.clamav_timeout_seconds < 1:
