@@ -21,7 +21,9 @@ from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import (
     decrypt_mfa_secret,
     encrypt_mfa_secret,
+    hash_password,
     new_token,
+    password_policy_errors,
     token_digest,
     verify_password,
 )
@@ -37,6 +39,7 @@ from app.models.identity import (
     UserTrustedDevice,
 )
 from app.schemas.identity import (
+    LocalPasswordResetRequest,
     LoginRequest,
     LoginResponse,
     MfaCodeRequest,
@@ -203,10 +206,7 @@ def _new_session(
     roles = _roles_for_user(db, user.id)
     if any(role.name == "Administrator" for role in roles):
         idle_minutes = settings.admin_idle_minutes
-    db.query(UserSession).filter(
-        UserSession.user_id == user.id,
-        UserSession.revoked_at.is_(None),
-    ).update({UserSession.revoked_at: now}, synchronize_session=False)
+    # Keep other valid sessions alive; each has its own idle and absolute expiry.
     if mfa_verified or settings.environment == "development":
         idle_expiry = min(now + timedelta(minutes=idle_minutes), absolute_expiry)
     else:
@@ -471,13 +471,11 @@ def get_auth_session(request: Request, response: Response, db: DbSession) -> Ses
     row = db.scalar(select(UserSession).where(UserSession.token_hash == token_digest(raw)))
     now = datetime.now(UTC)
     if not row or session_expired(db, request, row, now):
-        _clear_session_cookies(response)
         return SessionResponse(status="anonymous")
     user = db.get(User, row.user_id)
     if not user or user.status != "active":
         row.revoked_at = now
         db.commit()
-        _clear_session_cookies(response)
         return SessionResponse(status="anonymous")
     csrf = request.cookies.get(settings.csrf_cookie_name, "")
     if not csrf or not secrets.compare_digest(token_digest(csrf), row.csrf_token_hash):
@@ -720,6 +718,82 @@ def enrol_mfa(
     return MfaEnrollResponse(status="verified", recovery_codes=recovery_codes)
 
 
+@router.post("/mfa/defer", response_model=LoginResponse)
+def defer_mfa_setup(
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> LoginResponse:
+    settings = get_settings()
+    if not settings.local_mfa_setup_deferral_enabled:
+        raise _error(
+            403,
+            "MFA_DEFERRAL_DISABLED",
+            "Authenticator setup cannot be deferred for this sign-in.",
+        )
+    _enforce_auth_rate_limit(request)
+    session_row, user = _pending_session(request, db)
+    if session_row.auth_method != "local":
+        raise _error(
+            403,
+            "MFA_DEFERRAL_DISABLED",
+            "Authenticator setup cannot be deferred for this sign-in.",
+        )
+    if _has_verified_mfa(db, user.id):
+        raise _error(409, "MFA_REQUIRED", "Verify your enrolled authenticator to continue.")
+
+    pending_method = db.scalar(
+        select(UserMfaMethod).where(
+            UserMfaMethod.user_id == user.id,
+            UserMfaMethod.method == "totp",
+            UserMfaMethod.verified_at.is_(None),
+        )
+    )
+    if pending_method:
+        db.delete(pending_method)
+
+    now = datetime.now(UTC)
+    session_row.mfa_verified = True
+    session_row.last_seen_at = now
+    roles = _roles_for_user(db, user.id)
+    idle_minutes = (
+        settings.admin_idle_minutes
+        if any(role.name == "Administrator" for role in roles)
+        else settings.session_idle_minutes
+    )
+    session_row.idle_expires_at = min(
+        now + timedelta(minutes=idle_minutes), session_row.absolute_expires_at
+    )
+    _session_cookie(
+        response,
+        request,
+        request.cookies[settings.session_cookie_name],
+        request.cookies[settings.csrf_cookie_name],
+        max(1, int((session_row.idle_expires_at - now).total_seconds())),
+    )
+    _new_signin_notification(db, user)
+    record_event(
+        db,
+        request,
+        "authentication.mfa_setup_deferred",
+        "success",
+        actor_user_id=user.id,
+        target_user_id=user.id,
+        details={"method": "local", "environment": settings.environment},
+    )
+    onboarding = onboarding_status(db, user, session_row.auth_method) != "complete"
+    db.commit()
+    return LoginResponse(
+        status="onboarding_required" if onboarding else "authenticated",
+        display_name=user.display_name,
+        roles=[role.name for role in roles],
+        next_route="/onboarding" if onboarding else "/",
+        remember_device_available=not role_requires_mfa(
+            {role.name for role in roles}, settings.mfa_required_roles
+        ),
+    )
+
+
 @router.post("/mfa/recovery", response_model=LoginResponse)
 def use_recovery_code(
     body: MfaCodeRequest,
@@ -844,6 +918,67 @@ def forgot_password(request: Request, db: DbSession, body: dict[str, str]) -> di
             "recovery service. Self-service recovery is not configured here."
         ),
     }
+
+
+@router.post("/password/reset-local")
+def reset_local_password(
+    body: LocalPasswordResetRequest,
+    request: Request,
+    db: DbSession,
+) -> dict[str, str]:
+    settings = get_settings()
+    _check_origin(request)
+    if not settings.local_password_reset_enabled:
+        raise _error(
+            403,
+            "LOCAL_PASSWORD_RESET_DISABLED",
+            "Use your organisation’s password recovery service.",
+        )
+    _enforce_auth_rate_limit(request)
+    if body.new_password != body.confirm_password:
+        raise _error(422, "PASSWORD_CONFIRMATION_MISMATCH", "The passwords do not match.")
+    errors = password_policy_errors(body.new_password)
+    if errors:
+        raise _error(422, "PASSWORD_POLICY_FAILED", " ".join(errors))
+
+    user = db.scalar(
+        select(User)
+        .where(User.email == body.email, User.auth_source == "local")
+        .with_for_update()
+    )
+    if not user or user.status not in {"active", "locked"}:
+        raise _error(404, "LOCAL_ACCOUNT_NOT_FOUND", "No active local account matches that email.")
+    old_history = [user.password_hash, *(user.password_history or [])]
+    if any(item and verify_password(body.new_password, item) for item in old_history[:5]):
+        raise _error(422, "PASSWORD_REUSED", "Choose a password you have not used recently.")
+
+    now = datetime.now(UTC)
+    user.password_hash = hash_password(body.new_password)
+    user.password_history = [value for value in old_history if value][:5]
+    user.password_changed_at = now
+    user.must_change_password = False
+    user.failed_login_count = 0
+    user.locked_until = None
+    if user.status == "locked":
+        user.status = "active"
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.revoked_at.is_(None),
+    ).update({UserSession.revoked_at: now}, synchronize_session=False)
+    db.query(UserTrustedDevice).filter(
+        UserTrustedDevice.user_id == user.id,
+        UserTrustedDevice.revoked_at.is_(None),
+    ).update({UserTrustedDevice.revoked_at: now}, synchronize_session=False)
+    record_event(
+        db,
+        request,
+        "authentication.password_reset_local",
+        "success",
+        target_user_id=user.id,
+        details={"method": "local_development"},
+    )
+    db.commit()
+    return {"status": "password_reset"}
 
 
 @router.post(

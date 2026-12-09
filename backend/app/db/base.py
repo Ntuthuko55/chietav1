@@ -1,7 +1,10 @@
 """SQLAlchemy base and consistent database naming conventions."""
 
-from sqlalchemy import MetaData
+from sqlalchemy import JSON, MetaData
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase
+
+JSONB_TYPE = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Base(DeclarativeBase):

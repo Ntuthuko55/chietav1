@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, Uuid, func
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -29,6 +29,9 @@ class GovernanceDataSource(Base):
 
 class GovernanceDictionaryEntry(Base):
     __tablename__ = "governance_dictionary_entries"
+    __table_args__ = (
+        Index("ix_governance_dictionary_dataset_field", "dataset_id", "field_name", unique=True),
+    )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     dataset_id: Mapped[UUID | None] = mapped_column(ForeignKey("datasets.id", ondelete="CASCADE"))
     field_name: Mapped[str] = mapped_column(String(160))
@@ -50,6 +53,7 @@ class GovernanceDictionaryEntry(Base):
 
 class GovernanceDictionaryHistory(Base):
     __tablename__ = "governance_dictionary_history"
+    __table_args__ = (Index("ix_governance_dictionary_history_entry", "entry_id", "created_at"),)
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     entry_id: Mapped[UUID] = mapped_column(
         ForeignKey("governance_dictionary_entries.id", ondelete="CASCADE")
@@ -76,6 +80,7 @@ class GovernanceQualityRule(Base):
 
 class GovernanceQualityRun(Base):
     __tablename__ = "governance_quality_runs"
+    __table_args__ = (Index("ix_governance_quality_runs_dataset", "dataset_id", "started_at"),)
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     dataset_id: Mapped[UUID] = mapped_column(ForeignKey("datasets.id", ondelete="RESTRICT"))
     dataset_version_id: Mapped[UUID] = mapped_column(
@@ -92,6 +97,7 @@ class GovernanceQualityRun(Base):
 
 class GovernanceQualityIssue(Base):
     __tablename__ = "governance_quality_issues"
+    __table_args__ = (Index("ix_governance_quality_issues_status", "status", "created_at"),)
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     run_id: Mapped[UUID] = mapped_column(
         ForeignKey("governance_quality_runs.id", ondelete="CASCADE")
@@ -112,6 +118,7 @@ class GovernanceQualityIssue(Base):
 
 class GovernanceIntegrationExecution(Base):
     __tablename__ = "governance_integration_executions"
+    __table_args__ = (Index("ix_governance_integration_history", "source_id", "attempted_at"),)
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     source_id: Mapped[UUID] = mapped_column(
         ForeignKey("governance_data_sources.id", ondelete="CASCADE")
@@ -153,6 +160,7 @@ class GovernanceJobDefinition(Base):
 
 class GovernanceJobRun(Base):
     __tablename__ = "governance_job_runs"
+    __table_args__ = (Index("ix_governance_job_runs_job_created", "job_id", "created_at"),)
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     job_id: Mapped[UUID] = mapped_column(
         ForeignKey("governance_job_definitions.id", ondelete="CASCADE")

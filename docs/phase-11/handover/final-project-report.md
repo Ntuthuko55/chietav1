@@ -10,11 +10,11 @@ Identity/design foundation (1–2); governed catalogue and ingestion (3); APP pr
 
 ## 3. Phase 11 functionality implemented
 
-System audit, repository-level traceability, functionality inventory, outstanding-gap register, AC-1101–1125 acceptance assessment, UAT templates, deployment/environment/migration/recovery guides, handover manuals and final report. No business behavior was changed in this documentation pass.
+System audit, repository-level traceability, the 78-screen UI/UX route inventory, functionality inventory, outstanding-gap register, AC-1101 to AC-1125 assessment, UAT templates, deployment and handover guides, PostgreSQL model/migration alignment, and stable Storybook keyboard coverage.
 
 ## 4. Requirements coverage
 
-Available Phase 1–10 requirements are mapped in `../requirements-traceability.md`. Coverage is partial; original BRD/UI specification is absent, and Phase 9 prompt content is truncated. See `../acceptance-assessment.md` for criterion-by-criterion status.
+Available Phase 1-10 requirements and the supplied UI/UX PDF are mapped in `../requirements-traceability.md`; `../requirements/design-specification-review.md` records route coverage. Coverage is partial: the supplied BRD and UI/UX PDF are submitted for review, 39 screens lack dedicated routes, acceptance thresholds and prototype topic need agreement, and Phase 9 prompt content is truncated. See `../acceptance-assessment.md` for criterion-by-criterion status.
 
 ## 5. Outstanding gaps resolved
 
@@ -22,19 +22,19 @@ The closeout package now documents known gaps, owners needed and closure evidenc
 
 ## 6. Frontend implementation summary
 
-React/TypeScript routes cover the module areas in the functionality inventory. Frontend ESLint and TypeScript typecheck passed in this pass. A React event lifetime issue in upload column mapping was fixed by capturing the selected value before the state updater; a regression test covers mapping a source column to `period_target`.
+React/TypeScript routes cover the module areas in the functionality inventory. Feature routes are code-split and show progress while modules load; this reduced the initial JavaScript entry from 1,475.81 kB (449.93 kB gzip) to 602.85 kB (187.21 kB gzip). ESLint, typecheck, 77 tests across 25 files, the production build and all 17 Playwright checks passed. The upload wizard advances after the draft save rather than waiting for its background refresh. Catalogue profile, governance quality, audit and forecast charts expose the authorized values used to draw them.
 
 ## 7. Backend implementation summary
 
-FastAPI feature modules provide APIs/services for identity, catalogue, performance, prediction, management and governance. No backend source changes were made in this documentation pass. Using `backend/venv`, the full backend suite passed: 65 passed and 2 PostgreSQL integration tests skipped because their disposable database URLs were not configured.
+FastAPI feature modules provide APIs/services for identity, catalogue, performance, prediction, management and governance. PostgreSQL model metadata was aligned with migrations: PostgreSQL JSON columns now use JSONB-compatible mappings and governance migration indexes are present in ORM metadata. Backend unit tests passed (66); two disposable-PostgreSQL integration tests, including the synthetic APP upload, owner/analyst validation and export journey, also passed.
 
 ## 8. Database implementation summary
 
-SQLAlchemy/Alembic support PostgreSQL. Offline migration render is historically recorded through head `a6e0b4c92f31`. The Phase 9 report records Supabase at `c91de24b7a60`; Phase 10 revisions have not been applied there. No database was changed or verified in this pass.
+SQLAlchemy/Alembic support PostgreSQL. Two integration tests passed on a fresh disposable PostgreSQL cluster, and Alembic `check` reported no model/schema drift. No migration was applied to the configured shared database.
 
 ## 9. API integration summary
 
-OpenAPI snapshot has 215 paths and 239 operations (repository audit). Generated TypeScript client types are maintained. The source integrations configured by metadata do not have live adapters; connection/sync attempts report unavailable.
+OpenAPI snapshot has 215 paths and 239 operations. Runtime export matched the checked-in snapshot, and generated TypeScript types were checked. The source integrations configured by metadata do not have live adapters; connection/sync attempts report unavailable.
 
 ## 10. Analytics verification results
 
@@ -46,11 +46,11 @@ Role/permission enforcement, validation, audit and secure upload controls are pr
 
 ## 12. Automated testing results
 
-This pass: backend pytest passed with 65 passed and 2 PostgreSQL integration tests skipped; frontend ESLint and TypeScript typecheck passed; Vitest passed 51 tests across 19 files. The Vitest run required execution outside the filesystem sandbox because sandboxed config loading could not read the parent directory.
+This pass: 66 backend unit tests, 2 disposable-PostgreSQL integration tests, 77 frontend tests across 25 files, ESLint, TypeScript typecheck, production Vite and Storybook builds, and all 17 Playwright checks passed. Ruff, npm and Python dependency vulnerability audits, and licence checks passed. Storybook build required running outside the sandbox because its bundler could not read a parent directory. Vite warns that the 602.85 kB minified entry exceeds its 500 kB advisory; the 480.27 kB chart renderer is a separate chunk. Rollup reports dependency annotation warnings.
 
 ## 13. End-to-end testing results
 
-No complete authenticated lifecycle E2E was run. Current Playwright coverage is limited to Storybook/development-home checks. PostgreSQL migration, upload-to-dashboard and cross-role browser journeys remain pending.
+No complete authenticated browser lifecycle E2E was run. The 17 passing Playwright checks cover the development home, the authorised-record landing state and local CSV preview, plus Storybook theme, keyboard, responsive and accessibility behavior. PostgreSQL API integration separately covers upload-to-dashboard/export and owner/analyst permissions with synthetic fixtures.
 
 ## 14. UAT preparation status
 
@@ -66,11 +66,11 @@ Phase 11 audit/traceability/assessment, six UAT documents, six deployment docume
 
 ## 17. Known limitations
 
-See `known-limitations.md`; key items include unavailable scanner, no live source adapters, limited profile-based rules, incomplete E2E/PG evidence and unavailable source fields/business definitions.
+See `known-limitations.md`; key items include unapproved production scanner assignment, unavailable source adapters, limited profile-based rules, incomplete authenticated browser-to-database E2E, and unavailable source fields/business definitions.
 
 ## 18. External dependencies
 
-Approved original requirements, OIDC, malware scanner, source-system specifications/credentials, secret manager, production PostgreSQL/hosting, worker supervision, telemetry, database backup/restore and authorized operational data.
+Client confirmation of the supplied BRD and open/proposed UI decisions, agreed acceptance thresholds and prototype topic, OIDC, approved production scanner, source-system specifications/credentials, secret manager, production PostgreSQL/hosting, worker supervision, telemetry, database backup/restore and authorized operational data.
 
 ## 19. Outstanding client approvals
 
@@ -78,18 +78,18 @@ Business definitions and thresholds, role/permission matrix, operational purpose
 
 ## 20. Final acceptance assessment
 
-AC-1101–1125 statuses are in `../acceptance-assessment.md`. Documentation criteria are implemented; testing/verification criteria remain partial or blocked where evidence is missing.
+AC-1101–1125 statuses are in `../acceptance-assessment.md`. Documentation is implemented; the review still finds 39 specified screens without dedicated routes, and screen-level conformance, authenticated E2E and stakeholder UAT remain partial or open.
 
 ## Readiness milestones
 
 | Milestone | Assessment |
 |---|---|
-| Development ready | Development code and documented workflows exist; run current checks on the release candidate |
-| Testing ready | Partially. Backend tests, frontend lint and typecheck ran; frontend unit tests were blocked in this environment, and PostgreSQL/browser integration cases remain unverified |
+| Development ready | Local unit, integration, lint, type, build and available browser checks passed; confirm CI and target-specific release checks |
+| Testing ready | Partially. Unit, disposable-PostgreSQL integration, frontend, lint, typecheck, build and available Storybook Playwright checks passed; 39 specified screens lack dedicated routes and full authenticated E2E/UAT remain open |
 | UAT ready | No. Establish approved requirements, environment, dataset, scanner and role accounts first |
 | Production deployment ready | No. Operational providers, approvals, recovery evidence and target deployment are absent |
 | Production deployed and verified | No deployment is evidenced |
 
 ## Outstanding actions
 
-Resolve the gaps listed in `../outstanding-gaps.md`, obtain the original approved requirements, execute database/browser verification, configure approved providers, complete UAT, and collect dated sign-offs. No external integration, production deployment, legal approval or user acceptance is claimed by this report.
+Resolve the gaps listed in `../outstanding-gaps.md`, obtain the original approved business requirements and decisions for proposed UI items, implement the prioritized missing screens, complete authenticated E2E and UAT, configure approved providers, and collect dated sign-offs. Isolated PostgreSQL integration and the available Storybook/browser checks passed; no production migration, external integration, deployment, legal approval or user acceptance is claimed by this report.

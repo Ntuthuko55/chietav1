@@ -34,7 +34,11 @@ class Actor:
     permissions: frozenset[str]
 
 
-def _auth_error(status_code: int, code: str, detail: str) -> HTTPException:
+def _auth_error(
+    status_code: int,
+    code: str,
+    detail: str,
+) -> HTTPException:
     return HTTPException(status_code=status_code, detail={"code": code, "message": detail})
 
 
@@ -74,7 +78,9 @@ def current_actor(request: Request, response: Response, db: DbSession) -> Actor:
             db_session.revoked_at = now
             db.commit()
             raise _auth_error(
-                401, "SESSION_EXPIRED", "Your role assignment changed. Sign in again."
+                401,
+                "SESSION_EXPIRED",
+                "Your role assignment changed. Sign in again.",
             )
         else:
             permission_roles = [active_role]

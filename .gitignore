@@ -40,3 +40,4 @@ data/**
 !data/synthetic/predictive/README.md
 !data/synthetic/predictive/manifest.json
 !data/synthetic/predictive/*.xlsx
+!data/synthetic/performance-dashboard-demo.csv

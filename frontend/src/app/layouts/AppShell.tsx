@@ -2,7 +2,7 @@ import { House, PanelTop } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigation } from 'react-router-dom';
 import { ThemeSwitcher } from '../../components/navigation';
 import { ChietaLogo } from '../../components/branding/ChietaLogo';
 import { environment } from '../../config/environment';
@@ -22,6 +22,7 @@ interface ShellSlots {
 export function AppShell({ slots = {} }: { slots?: ShellSlots }) {
   const { t } = useTranslation();
   const main = useRef<HTMLElement>(null);
+  const navigation = useNavigation();
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
@@ -81,6 +82,11 @@ export function AppShell({ slots = {} }: { slots?: ShellSlots }) {
           </div>
         </header>
         <main className="shell-main" id="main-content" tabIndex={-1} ref={main}>
+          {navigation.state === 'loading' && (
+            <p className="shell-route-loading" role="status" aria-live="polite">
+              Loading page...
+            </p>
+          )}
           <Outlet />
         </main>
         {slots.mobileNavigation}

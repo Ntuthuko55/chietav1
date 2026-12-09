@@ -83,8 +83,10 @@ def _rows(
     reporting_period=None,
     programme=None,
     data_origin=None,
+    data_origins=None,
     version_id=None,
     deduplicate=True,
+    require_single_origin=True,
 ) -> list[AppPerformanceRecord]:
     if not ({"performance:read", "app.records.read"} & actor.permissions):
         raise _error("PERMISSION_DENIED", "You do not have access to performance records.", 403)
@@ -161,15 +163,25 @@ def _rows(
         stmt = stmt.where(AppPerformanceRecord.programme.ilike(f"%{programme}%"))
     if data_origin:
         stmt = stmt.where(AppPerformanceRecord.data_origin == data_origin)
+    elif data_origins:
+        stmt = stmt.where(AppPerformanceRecord.data_origin.in_(data_origins))
     if version_id:
         stmt = stmt.where(AppPerformanceRecord.source_dataset_version_id == version_id)
-    found = db.execute(
-        stmt.order_by(DatasetVersion.version_number.desc(), AppIngestionRun.created_at.desc())
-    ).all()
-    rows = []
+    if deduplicate:
+        stmt = stmt.order_by(
+            DatasetVersion.version_number.desc(), AppIngestionRun.created_at.desc()
+        )
+    found = db.execute(stmt).all()
     latest = {}
     visible_rows = []
+    visible_by_dataset = {}
     for row, _run, dataset, _version in found:
+        permitted = visible_by_dataset.get(dataset.id)
+        if permitted is None:
+            permitted = _can_view_dataset(db, actor, dataset)
+            visible_by_dataset[dataset.id] = permitted
+        if not permitted:
+            continue
         if not deduplicate:
             visible_rows.append(row)
             continue
@@ -177,7 +189,7 @@ def _rows(
         latest.setdefault(key, row)
     rows = list(latest.values()) if deduplicate else visible_rows
     origins = {row.data_origin for row in rows}
-    if data_origin is None and len(origins) > 1:
+    if require_single_origin and data_origin is None and len(origins) > 1:
         raise _error(
             "DATA_ORIGIN_FILTER_REQUIRED",
             "Select synthetic or operational records; mixed origins are not aggregated.",
@@ -209,16 +221,35 @@ def _rules(db, status="active"):
 def overview_options(actor: OnboardedActor, db: DbSession):
     if not ({"performance:read", "app.records.read"} & actor.permissions):
         raise _error("PERMISSION_DENIED", "You do not have access to performance records.", 403)
+    source_rows = db.execute(
+        select(
+            AppPerformanceRecord.data_origin,
+            AppPerformanceRecord.financial_year,
+            AppPerformanceRecord.reporting_period,
+            AppPerformanceRecord.source_dataset_version_id,
+            Dataset,
+        )
+        .join(AppIngestionRun, AppIngestionRun.id == AppPerformanceRecord.ingestion_run_id)
+        .join(Dataset, Dataset.id == AppIngestionRun.dataset_id)
+        .join(DatasetVersion, DatasetVersion.id == AppPerformanceRecord.source_dataset_version_id)
+        .where(Dataset.archived_at.is_(None))
+        .where(AppPerformanceRecord.data_origin.in_(("SYNTHETIC", "OPERATIONAL", "UNCLASSIFIED")))
+    ).all()
+    visible_by_dataset = {}
     rows = []
-    for origin in ("SYNTHETIC", "OPERATIONAL", "UNCLASSIFIED"):
-        rows.extend(_rows(actor, db, data_origin=origin, deduplicate=False))
+    for origin, year, period, version_id, dataset in source_rows:
+        permitted = visible_by_dataset.get(dataset.id)
+        if permitted is None:
+            permitted = _can_view_dataset(db, actor, dataset)
+            visible_by_dataset[dataset.id] = permitted
+        if permitted:
+            rows.append((origin, year, period, version_id))
+    version_ids = {row[3] for row in rows}
     return {
         "programmes": list(PROGRAMMES),
-        "origins": sorted({row.data_origin for row in rows}),
-        "financial_years": sorted(
-            {row.financial_year for row in rows if row.financial_year}, reverse=True
-        ),
-        "periods": sorted({row.reporting_period for row in rows if row.reporting_period}),
+        "origins": sorted({row[0] for row in rows}),
+        "financial_years": sorted({row[1] for row in rows if row[1]}, reverse=True),
+        "periods": sorted({row[2] for row in rows if row[2]}),
         "versions": [
             {
                 "id": str(version.id),
@@ -226,7 +257,7 @@ def overview_options(actor: OnboardedActor, db: DbSession):
             }
             for version in db.scalars(
                 select(DatasetVersion)
-                .where(DatasetVersion.id.in_({row.source_dataset_version_id for row in rows}))
+                .where(DatasetVersion.id.in_(version_ids))
                 .order_by(DatasetVersion.version_number.desc())
             ).all()
         ],

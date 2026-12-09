@@ -7,7 +7,7 @@ The FastAPI service is named **CHIETA Data Lab API** and starts locally on port 
 | `GET /`              | API entry point and service metadata                        |
 | `GET /api/v1/health` | API process liveness, service name, version and environment |
 | `GET /api/v1/status` | Public application metadata and configured identity/database capabilities |
-| `/api/v1/auth/*` | Login, OIDC, session, MFA, recovery and sign-out               |
+| `/api/v1/auth/*` | Login, OIDC, session, MFA, local-development MFA setup deferral, recovery and sign-out |
 | `/api/v1/me/*` | Own profile, role context, preferences, onboarding and saved navigation |
 | `/api/v1/notifications` | In-app notifications and per-category preferences        |
 | `/api/v1/navigation`, `/api/v1/search` | Permission-filtered application navigation and search |

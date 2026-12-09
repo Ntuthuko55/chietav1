@@ -3,7 +3,6 @@
 from fastapi import APIRouter
 
 from app.core.config import get_settings
-from app.db.session import database_status
 from app.schemas.health import CapabilityStatus, StatusResponse
 
 router = APIRouter(tags=["Status"])
@@ -18,7 +17,12 @@ def get_status() -> StatusResponse:
         environment=settings.environment,
         apiVersion="v1",
         capabilities=[
-            CapabilityStatus(name="database", status=database_status()),
+            # Public status is a fast configuration check. A live database probe here
+            # can block startup and every API request when PostgreSQL is slow or offline.
+            CapabilityStatus(
+                name="database",
+                status="configured" if settings.database_url else "not_configured",
+            ),
             CapabilityStatus(
                 name="authentication",
                 status="oidc_configured"

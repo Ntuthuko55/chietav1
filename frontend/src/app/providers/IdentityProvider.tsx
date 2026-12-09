@@ -16,6 +16,7 @@ interface IdentityContextValue {
   login: (email: string, password: string, rememberDevice: boolean) => Promise<LoginResult>;
   verifyMfa: (code: string, recovery?: boolean) => Promise<LoginResult>;
   enrolMfa: (code?: string) => Promise<MfaEnrollment>;
+  deferMfaSetup: () => Promise<LoginResult>;
   acknowledge: (policyId: string) => Promise<{ onboarding_required: boolean }>;
   changePassword: (currentPassword: string | undefined, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -109,6 +110,15 @@ export function IdentityProvider({ children }: PropsWithChildren) {
     [reload, session?.csrf_token],
   );
 
+  const deferMfaSetup = useCallback(async () => {
+    const result = await identityRequest<LoginResult>('/auth/mfa/defer', {
+      method: 'POST',
+      csrfToken: session?.csrf_token,
+    });
+    await reload();
+    return result;
+  }, [reload, session?.csrf_token]);
+
   const acknowledge = useCallback(
     async (policyId: string) => {
       const result = await identityRequest<{ onboarding_required: boolean }>(
@@ -161,11 +171,12 @@ export function IdentityProvider({ children }: PropsWithChildren) {
       login,
       verifyMfa,
       enrolMfa,
+      deferMfaSetup,
       acknowledge,
       changePassword,
       logout,
     }),
-    [session, status, error, reload, login, verifyMfa, enrolMfa, acknowledge, changePassword, logout],
+    [session, status, error, reload, login, verifyMfa, enrolMfa, deferMfaSetup, acknowledge, changePassword, logout],
   );
   return <IdentityContext.Provider value={value}>{children}</IdentityContext.Provider>;
 }

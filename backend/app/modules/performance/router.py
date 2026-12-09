@@ -744,14 +744,15 @@ def run_validation(
         raise _error(
             "APP_MAPPING_REQUIRED", "The APP mapping template has no configured fields.", 409
         )
-    selected_sheets = list(
+    selected_worksheets = list(
         db.scalars(
-            select(DatasetWorksheet.sheet_name)
+            select(DatasetWorksheet)
             .join(DatasetFile, DatasetFile.id == DatasetWorksheet.dataset_file_id)
             .where(DatasetFile.id == dataset_file.id, DatasetWorksheet.selected.is_(True))
             .order_by(DatasetWorksheet.sheet_index)
         ).all()
     )
+    selected_sheets = [sheet.sheet_name for sheet in selected_worksheets]
     if not selected_sheets:
         raise _error(
             "APP_WORKSHEETS_REQUIRED", "Select the summary and programme worksheets first.", 409
@@ -780,6 +781,10 @@ def run_validation(
         selected_sheets,
         str(context.get("reporting_period") or "Q2"),
         source_mappings=source_mappings,
+        worksheets=selected_worksheets,
+        columns=list(
+            db.scalars(select(DatasetColumn).where(DatasetColumn.dataset_version_id == version.id))
+        ),
     )
     workbook_temporary, workbook_path = _read_source(dataset_file, ".xlsx")
     narrative_temporary = None
@@ -1212,7 +1217,7 @@ def run_validation(
             "dataset_version_id": version.id,
             "dataset_version_number": version.version_number,
             "source_sha256": source_hash,
-            "rule_set_version": 1,
+            "rule_set_version": rule_set.version,
             "summary": _json_safe(result["summary"]),
             "rule_results": _json_safe(result["rule_results"]),
             "findings": _json_safe(result["findings"]),

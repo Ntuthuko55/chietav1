@@ -1,11 +1,13 @@
 """Role-aware workspace summary using only persisted, implemented resources."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
 from app.api.dependencies import DbSession, OnboardedActor
 from app.models.identity import Notification, UserFavourite, UserRecentItem
 from app.modules.navigation import NAVIGATION, ROLE_SHORTCUTS, filter_navigation, flatten_navigation
+from app.schemas.workspace import DocumentFilter, WorkspaceDocuments
+from app.services.workspace import workspace_documents
 
 router = APIRouter(prefix="/workspace", tags=["Application shell"])
 
@@ -57,26 +59,32 @@ def get_workspace_summary(actor: OnboardedActor, db: DbSession) -> dict[str, obj
             (role.name for role in actor.roles if role.id == actor.session.active_role_id), None
         ),
         "quick_actions": shortcuts,
-        "tasks": [],
-        "pending_approvals": [],
+        "permissions": sorted(actor.permissions),
         "recent_items": [
-            item_by_id[row.resource_key] for row in recent if row.resource_key in item_by_id
+            {**item_by_id[row.resource_key], "viewed_at": row.last_accessed_at.isoformat()}
+            for row in recent
+            if row.resource_key in item_by_id
         ],
         "favourites": [
             item_by_id[row.resource_key] for row in favourites if row.resource_key in item_by_id
         ],
         "unread_notifications": int(notifications_unread),
         "empty_state": {
-            "tasks": "No assigned tasks are available yet.",
-            "approvals": "No approvals are assigned to you.",
             "recent_items": "Resources you open will appear here.",
             "favourites": "Save permitted navigation items for quick access.",
         },
     }
 
 
-@router.get("/tasks")
-def get_tasks(actor: OnboardedActor) -> dict[str, object]:
+@router.get("/tasks", response_model=WorkspaceDocuments)
+def get_tasks(
+    actor: OnboardedActor,
+    db: DbSession,
+    status: DocumentFilter = "all",
+    search: str = Query(default="", max_length=150),
+    limit: int = Query(default=8, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> WorkspaceDocuments:
     if "workspace:read" not in actor.permissions:
         from fastapi import HTTPException
 
@@ -87,8 +95,4 @@ def get_tasks(actor: OnboardedActor) -> dict[str, object]:
                 "message": "You do not have access to this resource.",
             },
         )
-    return {
-        "items": [],
-        "status": "no_task_workflow",
-        "message": "Task and approval workflows are planned for a later phase.",
-    }
+    return workspace_documents(db, actor, status, search, limit, offset)

@@ -32,15 +32,33 @@ def test_database_pool_defaults_allow_normal_local_request_bursts() -> None:
     assert settings.database_pool_timeout_seconds == 20
 
 
-def test_development_session_idle_timeout_is_one_hour() -> None:
+def test_development_session_idle_timeout_is_thirty_minutes() -> None:
     settings = Settings(_env_file=None)
-    assert settings.session_idle_minutes == 60
-    assert settings.admin_idle_minutes == 60
+    assert settings.session_idle_minutes == 30
+    assert settings.admin_idle_minutes == 30
 
 
 def test_database_pool_rejects_invalid_limits() -> None:
     with pytest.raises(ValidationError, match="Database pool limits"):
         Settings(_env_file=None, database_pool_size=0)
+
+
+def test_mfa_setup_deferral_is_limited_to_local_development() -> None:
+    assert Settings(_env_file=None, environment="development").local_mfa_setup_deferral_enabled
+    assert Settings(_env_file=None, environment="test").local_mfa_setup_deferral_enabled
+    assert not Settings(_env_file=None, environment="staging").local_mfa_setup_deferral_enabled
+    assert not Settings(
+        _env_file=None, environment="development", local_auth_enabled=False
+    ).local_mfa_setup_deferral_enabled
+
+
+def test_local_password_reset_is_limited_to_local_development() -> None:
+    assert Settings(_env_file=None, environment="development").local_password_reset_enabled
+    assert Settings(_env_file=None, environment="test").local_password_reset_enabled
+    assert not Settings(_env_file=None, environment="staging").local_password_reset_enabled
+    assert not Settings(
+        _env_file=None, environment="development", local_auth_enabled=False
+    ).local_password_reset_enabled
 
 
 def test_database_url_accepts_postgresql_and_disables_no_driver_support() -> None:

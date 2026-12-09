@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -110,7 +111,7 @@ function VersionSelect({
   disabled?: boolean;
 }) {
   const supported = formats
-    ? versions?.filter((version) => formats.includes(version.file_format.toLowerCase()))
+    ? versions?.filter((version) => formats.includes(version.file_format?.toLowerCase() ?? ''))
     : versions;
   return (
     <label className="app-field">
@@ -124,7 +125,7 @@ function VersionSelect({
         {supported?.map((version) => (
           <option key={version.id} value={version.id}>
             v{version.version_number} · {version.original_filename} ·{' '}
-            {version.validation_status.replaceAll('_', ' ')}
+            {version.validation_status?.replaceAll('_', ' ') ?? 'not validated'}
           </option>
         ))}
       </select>
@@ -191,6 +192,8 @@ function FindingEvidence({ finding }: { finding: PerformanceFinding }) {
 }
 
 export function PerformanceValidationPage() {
+  const { validationRunId } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { session } = useIdentity();
   const { theme } = useTheme();
@@ -200,7 +203,7 @@ export function PerformanceValidationPage() {
   const [narrativeVersionId, setNarrativeVersionId] = useState('');
   const [referenceDatasetId, setReferenceDatasetId] = useState('');
   const [referenceVersionId, setReferenceVersionId] = useState('');
-  const [activeRunId, setActiveRunId] = useState('');
+  const [activeRunId, setActiveRunId] = useState(validationRunId ?? '');
   const [selectedFindingId, setSelectedFindingId] = useState('');
   const [severity, setSeverity] = useState('all');
   const [findingSearch, setFindingSearch] = useState('');
@@ -272,6 +275,18 @@ export function PerformanceValidationPage() {
       performanceRequest<PerformanceValidationRun>(`/validation-runs/${apiPath(activeRunId)}`),
     enabled: mayRead && Boolean(activeRunId),
   });
+
+  useEffect(() => {
+    setActiveRunId(validationRunId ?? '');
+    setSelectedFindingId('');
+  }, [validationRunId]);
+
+  useEffect(() => {
+    if (validationRunId && run.data?.id === validationRunId) {
+      setDatasetId(run.data.dataset_id);
+      setVersionId(run.data.dataset_version_id);
+    }
+  }, [validationRunId, run.data]);
 
   const runValidation = useMutation({
     mutationFn: () =>
@@ -347,6 +362,7 @@ export function PerformanceValidationPage() {
   );
 
   function chooseDataset(value: string) {
+    if (validationRunId) navigate('/performance/validation', { replace: true });
     setDatasetId(value);
     setVersionId('');
     setActiveRunId('');
@@ -697,9 +713,7 @@ export function PerformanceValidationPage() {
         {datasetId && runs.data?.length === 0 && (
           <p className="app-empty-note">This dataset has no saved validation runs yet.</p>
         )}
-        {activeRunId && run.isPending && (
-          <p role="status">Loading saved validation results…</p>
-        )}
+        {activeRunId && run.isPending && <p role="status">Loading saved validation results…</p>}
         {run.error && (
           <p className="app-inline-error" role="alert">
             {errorMessage(run.error)}

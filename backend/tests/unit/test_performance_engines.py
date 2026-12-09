@@ -42,6 +42,46 @@ def _register_ids(path: Path) -> set[str]:
     return values
 
 
+def test_saved_column_mapping_extracts_values_when_source_headers_change(tmp_path: Path) -> None:
+    path = tmp_path / "changed-headers.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Programme 1"
+    sheet.append(["FY 2026/27 APP Report", None, None, None, None])
+    sheet.append(["Source A", "Source B", "Source C", "Source D", "Source E"])
+    sheet.append(["SYN-001", "Training completions", 100, 25, 23])
+    workbook.save(path)
+    workbook.close()
+
+    parsed = parse_workbook(
+        path,
+        {
+            "required_fields": ["indicator_id", "indicator_name", "annual_target"],
+            "worksheets": {
+                "selected_sheets": ["Programme 1"],
+                "programme_sheets": ["Programme 1"],
+            },
+            "sheet_mappings": {
+                "Programme 1": {
+                    "header_row": 2,
+                    "columns": {
+                        1: "indicator_id",
+                        2: "indicator_name",
+                        3: "annual_target",
+                        4: "q2_target",
+                        5: "q2_actual",
+                    },
+                }
+            },
+        },
+    )
+
+    record = parsed["records"][0]
+    assert (record["indicator_id"], record["annual_target"]) == ("SYN-001", 100)
+    assert (record["q2_target"], record["q2_actual"]) == (25, 23)
+    assert record["source"]["cells"]["q2_actual"]["cell_address"] == "E3"
+
+
 def test_synthetic_app_clean_discrepant_and_corrected_source_runs(
     tmp_path: Path, monkeypatch
 ) -> None:

@@ -3,10 +3,10 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base
+from app.db.base import JSONB_TYPE, Base
 
 
 class ForecastRun(Base):
@@ -19,8 +19,8 @@ class ForecastRun(Base):
     financial_year: Mapped[str] = mapped_column(String(24))
     reporting_period: Mapped[str] = mapped_column(String(32))
     data_origin: Mapped[str] = mapped_column(String(24))
-    source_dataset_version_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
-    input_snapshot: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    source_dataset_version_ids: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
+    input_snapshot: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     method_version: Mapped[str] = mapped_column(String(40), default="chieta-forecast-v1")
     triggered_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -55,10 +55,10 @@ class ForecastResult(Base):
     data_completeness: Mapped[str] = mapped_column(String(80))
     data_quality_status: Mapped[str] = mapped_column(String(32), default="valid")
     periods_remaining: Mapped[int] = mapped_column(Integer, default=0)
-    historical_points: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
-    forecast_points: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
-    evidence_record_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
-    evaluation: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    historical_points: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
+    forecast_points: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
+    evidence_record_ids: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
+    evaluation: Mapped[dict[str, object]] = mapped_column(JSONB_TYPE, default=dict)
 
 
 class PerformanceRiskAlert(Base):
@@ -74,7 +74,7 @@ class PerformanceRiskAlert(Base):
     risk_type: Mapped[str] = mapped_column(String(32))
     risk_level: Mapped[str] = mapped_column(String(32))
     reason: Mapped[str] = mapped_column(Text)
-    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     data_origin: Mapped[str] = mapped_column(String(24))
     financial_year: Mapped[str] = mapped_column(String(24))
     identified_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
@@ -93,8 +93,8 @@ class PredictiveScenario(Base):
     financial_year: Mapped[str] = mapped_column(String(24))
     data_origin: Mapped[str] = mapped_column(String(24))
     scenario_type: Mapped[str] = mapped_column(String(48))
-    assumptions: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
-    result: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    assumptions: Mapped[dict[str, object]] = mapped_column(JSONB_TYPE, default=dict)
+    result: Mapped[dict[str, object]] = mapped_column(JSONB_TYPE, default=dict)
     source_forecast_run_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("forecast_runs.id", ondelete="SET NULL")
     )
@@ -117,7 +117,7 @@ class PerformanceInsight(Base):
     summary: Mapped[str] = mapped_column(Text)
     subject_type: Mapped[str] = mapped_column(String(24))
     subject_id: Mapped[str] = mapped_column(String(240))
-    facts: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    facts: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     interpretation: Mapped[str] = mapped_column(Text)
     consideration: Mapped[str] = mapped_column(Text)
     financial_year: Mapped[str] = mapped_column(String(24))
@@ -126,6 +126,6 @@ class PerformanceInsight(Base):
     source_forecast_run_id: Mapped[UUID] = mapped_column(
         ForeignKey("forecast_runs.id", ondelete="CASCADE")
     )
-    source_record_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    source_record_ids: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     generated_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

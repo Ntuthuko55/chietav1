@@ -4,7 +4,6 @@ from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    JSON,
     Boolean,
     Date,
     DateTime,
@@ -19,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base
+from app.db.base import JSONB_TYPE, Base
 
 
 class StrategicManagementOption(Base):
@@ -52,13 +51,13 @@ class ManagementIntervention(Base):
     indicator_id: Mapped[str | None] = mapped_column(String(120))
     performance_issue: Mapped[str] = mapped_column(Text)
     rationale: Mapped[str] = mapped_column(Text)
-    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     objective: Mapped[str] = mapped_column(Text)
-    proposed_activities: Mapped[list[str]] = mapped_column(JSON, default=list)
+    proposed_activities: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     responsible_manager_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
-    assigned_team: Mapped[list[str]] = mapped_column(JSON, default=list)
+    assigned_team: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     start_date: Mapped[date] = mapped_column(Date)
     target_completion_date: Mapped[date] = mapped_column(Date)
     priority: Mapped[str] = mapped_column(String(24))
@@ -71,9 +70,9 @@ class ManagementIntervention(Base):
         ForeignKey("performance_risk_alerts.id", ondelete="SET NULL")
     )
     related_decision_reference: Mapped[str | None] = mapped_column(String(48))
-    performance_snapshot: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    performance_snapshot: Mapped[dict[str, object]] = mapped_column(JSONB_TYPE, default=dict)
     status: Mapped[str] = mapped_column(String(24), default="DRAFT")
-    status_history: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    status_history: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -93,7 +92,7 @@ class InterventionMilestone(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     due_date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(24), default="NOT_STARTED")
-    status_history: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    status_history: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -113,7 +112,7 @@ class InterventionProgressUpdate(Base):
     comment: Mapped[str] = mapped_column(Text)
     challenge: Mapped[str | None] = mapped_column(Text)
     support_request: Mapped[str | None] = mapped_column(Text)
-    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -143,7 +142,7 @@ class CorrectiveAction(Base):
     due_date: Mapped[date] = mapped_column(Date)
     expected_deliverable: Mapped[str] = mapped_column(Text)
     completion_criteria: Mapped[str] = mapped_column(Text)
-    evidence_requirements: Mapped[list[str]] = mapped_column(JSON, default=list)
+    evidence_requirements: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     status: Mapped[str] = mapped_column(String(24), default="NOT_STARTED")
     progress: Mapped[int] = mapped_column(Integer, default=0)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
@@ -163,7 +162,7 @@ class CorrectiveActionEvent(Base):
     from_status: Mapped[str | None] = mapped_column(String(24))
     to_status: Mapped[str | None] = mapped_column(String(24))
     comment: Mapped[str] = mapped_column(Text, default="")
-    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -176,7 +175,7 @@ class PerformanceImprovementPlan(Base):
     reference: Mapped[str] = mapped_column(String(40), unique=True)
     title: Mapped[str] = mapped_column(String(180))
     programme: Mapped[str] = mapped_column(String(240))
-    indicator_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    indicator_ids: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     baseline_performance: Mapped[str | None] = mapped_column(String(80))
     current_performance: Mapped[str | None] = mapped_column(String(80))
     approved_target: Mapped[str | None] = mapped_column(String(80))
@@ -184,20 +183,20 @@ class PerformanceImprovementPlan(Base):
     root_cause_assessment: Mapped[str] = mapped_column(Text)
     root_cause_source: Mapped[str] = mapped_column(String(24), default="USER_PROVIDED")
     improvement_objective: Mapped[str] = mapped_column(Text)
-    activities: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    activities: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     responsible_manager_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
-    supporting_team: Mapped[list[str]] = mapped_column(JSON, default=list)
+    supporting_team: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date] = mapped_column(Date)
-    expected_outcomes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    expected_outcomes: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     success_criteria: Mapped[str] = mapped_column(Text)
     monitoring_schedule: Mapped[str] = mapped_column(Text, default="")
     evaluation_criteria: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(24), default="DRAFT")
-    review_comments: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
-    history: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    review_comments: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
+    history: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -217,7 +216,7 @@ class ImprovementPlanMilestone(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     due_date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(24), default="NOT_STARTED")
-    history: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    history: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -234,10 +233,10 @@ class ResponsibilityAssignment(Base):
     responsible_manager_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
-    supporting_team: Mapped[list[str]] = mapped_column(JSON, default=list)
+    supporting_team: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     due_date: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(24), default="ACTIVE")
-    history: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    history: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     assigned_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -265,12 +264,12 @@ class ManagementDecision(Base):
     approving_authority_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
-    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
-    follow_up_actions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
+    follow_up_actions: Mapped[list[str]] = mapped_column(JSONB_TYPE, default=list)
     review_date: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(24), default="DRAFT")
     implementation_status: Mapped[str] = mapped_column(String(24), default="NOT_STARTED")
-    history: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    history: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -303,9 +302,9 @@ class PerformanceEscalation(Base):
     )
     escalation_date: Mapped[date] = mapped_column(Date)
     resolution_date: Mapped[date] = mapped_column(Date)
-    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    evidence: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     status: Mapped[str] = mapped_column(String(24), default="OPEN")
-    history: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    history: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -332,7 +331,7 @@ class InterventionEffectivenessAssessment(Base):
     measurement_method: Mapped[str] = mapped_column(String(120))
     period_comparison: Mapped[str] = mapped_column(String(120))
     findings: Mapped[str] = mapped_column(Text)
-    evidence_reviewed: Mapped[list[dict[str, object]]] = mapped_column(JSON, default=list)
+    evidence_reviewed: Mapped[list[dict[str, object]]] = mapped_column(JSONB_TYPE, default=list)
     observed_change: Mapped[str | None] = mapped_column(String(80))
     remaining_gap: Mapped[str | None] = mapped_column(String(80))
     outcome: Mapped[str] = mapped_column(String(24))

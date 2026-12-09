@@ -52,6 +52,8 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -62,7 +64,8 @@ export function LoginPage() {
     queryFn: () => identityRequest<{ capabilities: Array<{ name: string; status: string }> }>('/status'),
   });
   const authenticationMode = publicStatus.data?.capabilities?.find((item) => item.name === 'authentication')?.status;
-  const localAuthAvailable = authenticationMode !== 'not_configured';
+  const localAuthAvailable = authenticationMode === 'development_only';
+  const localPasswordResetAvailable = localAuthAvailable;
   const ssoAvailable = authenticationMode === 'oidc_configured';
 
   if (status === 'authenticated') return <Navigate to={(location.state as { from?: string } | null)?.from ?? '/'} replace />;
@@ -72,7 +75,8 @@ export function LoginPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (forgot) return requestPasswordHelp();
+    if (forgot)
+      return localPasswordResetAvailable ? resetLocalPassword() : requestPasswordHelp();
     setError(''); setMessage(''); setBusy(true);
     try {
       const result = await login(email, password, remember);
@@ -96,17 +100,36 @@ export function LoginPage() {
     } finally { setBusy(false); }
   }
 
+  async function resetLocalPassword() {
+    setError(''); setMessage(''); setBusy(true);
+    try {
+      await identityRequest<{ status: string }>('/auth/password/reset-local', {
+        method: 'POST',
+        body: { email, new_password: newPassword, confirm_password: confirmPassword },
+      });
+      setForgot(false);
+      setPassword(''); setNewPassword(''); setConfirmPassword('');
+      setMessage('Password updated. Sign in with your new password.');
+    } catch (cause) {
+      setError(cause instanceof IdentityError ? cause.message : 'The password could not be updated.');
+    } finally { setBusy(false); }
+  }
+
   return (
     <IdentityFrame page="login">
       <div className="identity-heading">
         <p className="identity-kicker">SECURE WORKSPACE</p>
         <h1>{forgot ? 'Password assistance' : 'Welcome back'}</h1>
-        <p>{forgot ? 'Use your organisation’s recovery service for managed accounts.' : 'Sign in with your authorised CHIETA Data Lab account.'}</p>
+        <p>{forgot ? localPasswordResetAvailable ? 'Enter your local account email and choose a new password. No email will be sent.' : 'Use your organisation’s recovery service for managed accounts.' : 'Sign in with your authorised CHIETA Data Lab account.'}</p>
       </div>
       {status === 'unavailable' && <div className="identity-service-warning" role="alert"><CircleAlert size={17} /><span>{sessionError ?? 'The identity service is unavailable.'}</span><button type="button" onClick={() => void reload()}>Retry</button></div>}
-      {!localAuthAvailable && <p className="identity-info">Local password sign-in is not enabled for this environment. Use the configured organisational identity provider.</p>}
+      {!localAuthAvailable && !forgot && <p className="identity-info">Local password sign-in is not enabled for this environment. Use the configured organisational identity provider.</p>}
       {(localAuthAvailable || forgot) && <form className="identity-form" onSubmit={(event) => void submit(event)}>
         <Input label="Work email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.currentTarget.value)} required autoFocus />
+        {forgot && localPasswordResetAvailable && <>
+          <PasswordInput label="New password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.currentTarget.value)} minLength={12} required hint="At least 12 characters with upper and lower case, a number and a symbol." />
+          <PasswordInput label="Confirm new password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.currentTarget.value)} minLength={12} required />
+        </>}
         {!forgot && (
           <PasswordInput label="Password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} required />
         )}
@@ -115,8 +138,8 @@ export function LoginPage() {
         {error && <p className="identity-alert" role="alert">{error}</p>}
         {message && <p className="identity-info" role="status">{message}</p>}
         {recoveryUrl && <a href={recoveryUrl} className="identity-link-button">Continue to organisational password recovery</a>}
-        <Button type="submit" loading={busy} className="identity-submit">{forgot ? 'Request password help' : 'Sign in'}</Button>
-        {forgot && <button className="identity-link-button identity-back-link" type="button" onClick={() => { setForgot(false); setMessage(''); setError(''); setRecoveryUrl(''); }}>Back to sign in</button>}
+        <Button type="submit" loading={busy} className="identity-submit" disabled={forgot && localPasswordResetAvailable && (!newPassword || newPassword !== confirmPassword)}>{forgot ? localPasswordResetAvailable ? 'Set new password' : 'Request password help' : 'Sign in'}</Button>
+        {forgot && <button className="identity-link-button identity-back-link" type="button" onClick={() => { setForgot(false); setMessage(''); setError(''); setRecoveryUrl(''); setNewPassword(''); setConfirmPassword(''); }}>Back to sign in</button>}
       </form>}
       {!forgot && <>
         <div className="identity-divider"><span>OR</span></div>
@@ -199,8 +222,9 @@ export function MfaPage() {
 }
 
 export function MfaSetupPage() {
-  const { enrolMfa, status, reload } = useIdentity();
+  const { enrolMfa, deferMfaSetup, status, reload } = useIdentity();
   const navigate = useNavigate();
+  const canDeferSetup = environment.developmentTools !== undefined;
   const [setup, setSetup] = useState<{ otpauth_uri?: string | null; qr_svg?: string | null } | null>(null);
   const [code, setCode] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
@@ -237,15 +261,24 @@ export function MfaSetupPage() {
     } catch (cause) { setError(cause instanceof IdentityError ? cause.message : 'The code could not be verified.'); }
     finally { setBusy(false); }
   }
+  async function deferSetup() {
+    setBusy(true); setError('');
+    try {
+      const result = await deferMfaSetup();
+      navigate(result.next_route, { replace: true });
+    } catch (cause) { setError(cause instanceof IdentityError ? cause.message : 'Authenticator setup could not be deferred.'); }
+    finally { setBusy(false); }
+  }
   return (
     <IdentityFrame page="mfa-setup">
       <div className="identity-heading"><p className="identity-kicker">A-02 · AUTHENTICATOR SETUP</p><h1>Protect your account</h1><p>Set up an authenticator app to continue. SMS verification is not available.</p></div>
-      {status === 'authenticated' && !profileLoaded ? <p className="identity-info" role="status">Checking authenticator status…</p> : alreadyEnabled ? <div className="identity-form"><p className="identity-info">An authenticator is already enabled for this account.</p><Button className="identity-submit" onClick={() => navigate('/', { replace: true })}>Return to workspace</Button></div> : recoveryCodes ? <div className="identity-form"><p className="identity-info" role="status">Authenticator verified. Save these recovery codes somewhere safe. Each code works once.</p><ul className="recovery-code-list">{recoveryCodes.map((item) => <li key={item}><code>{item}</code></li>)}</ul><Button className="identity-submit" onClick={async () => { const current = await reload(); navigate(current?.status === 'onboarding_required' ? '/onboarding' : '/', { replace: true }); }}>I saved my codes</Button></div> : !setup ? <div className="identity-form"><Button className="identity-submit" loading={busy} onClick={() => void begin()}>Set up authenticator</Button>{error && <p className="identity-alert" role="alert">{error}</p>}</div> : <form className="identity-form" onSubmit={(event) => void confirm(event)}>
+      {status === 'authenticated' && !profileLoaded ? <p className="identity-info" role="status">Checking authenticator status…</p> : alreadyEnabled ? <div className="identity-form"><p className="identity-info">An authenticator is already enabled for this account.</p><Button className="identity-submit" onClick={() => navigate('/', { replace: true })}>Return to workspace</Button></div> : recoveryCodes ? <div className="identity-form"><p className="identity-info" role="status">Authenticator verified. Save these recovery codes somewhere safe. Each code works once.</p><ul className="recovery-code-list">{recoveryCodes.map((item) => <li key={item}><code>{item}</code></li>)}</ul><Button className="identity-submit" onClick={async () => { const current = await reload(); navigate(current?.status === 'onboarding_required' ? '/onboarding' : '/', { replace: true }); }}>I saved my codes</Button></div> : !setup ? <div className="identity-form"><Button className="identity-submit" loading={busy} onClick={() => void begin()}>Set up authenticator</Button>{canDeferSetup && <><button type="button" className="identity-link-button identity-back-link" disabled={busy} onClick={() => void deferSetup()}>Set up later</button><p className="identity-hint">You can do this later in Security settings. Required roles will be asked again at their next sign-in.</p></>}{error && <p className="identity-alert" role="alert">{error}</p>}</div> : <form className="identity-form" onSubmit={(event) => void confirm(event)}>
         {setup.qr_svg && <div className="identity-qr" role="img" aria-label="Scan this QR code with your authenticator app" dangerouslySetInnerHTML={{ __html: setup.qr_svg }} />}
         <p className="identity-hint">Or enter this setup key in your authenticator: <code className="identity-secret">{setup.otpauth_uri?.split('secret=')[1]?.split('&')[0]}</code></p>
         <Input label="Six-digit authenticator code" value={code} onChange={(event) => setCode(event.currentTarget.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required />
         {error && <p className="identity-alert" role="alert">{error}</p>}
         <Button type="submit" className="identity-submit" loading={busy} disabled={code.length !== 6}>Verify authenticator</Button>
+        {canDeferSetup && <><button type="button" className="identity-link-button identity-back-link" disabled={busy} onClick={() => void deferSetup()}>Set up later</button><p className="identity-hint">You can do this later in Security settings. Required roles will be asked again at their next sign-in.</p></>}
       </form>}
     </IdentityFrame>
   );

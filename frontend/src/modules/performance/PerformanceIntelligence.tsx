@@ -63,10 +63,10 @@ function useFiltersParams(values: ReturnType<typeof usePerformanceFilters>['valu
   return useMemo(() => { const q = new URLSearchParams(); Object.entries(values).forEach(([key, value]) => { if (value) q.set(key, value); }); return q; }, [values]);
 }
 
-export function OrganisationalPerformanceOverview() {
+export function AuthorizedPerformanceOverview() {
   const filters = usePerformanceFilters(); const params = useFiltersParams(filters.values); const { theme } = useTheme(); const client = useQueryClient(); const { csrfToken } = useCsrfToken();
   const data = useQuery({ queryKey: ['performance-overview', params.toString()], queryFn: () => performanceRequest<Overview>(`/overview${querySuffix(params)}`) });
-  const permissions = useQuery({ queryKey: ['performance-permissions'], queryFn: () => identityRequest<{ permissions: string[] }>('/me/permissions') });
+  const permissions = useQuery({ queryKey: ['permissions'], queryFn: () => identityRequest<{ permissions: string[] }>('/me/permissions') });
   const recalculate = useMutation({ mutationFn: () => performanceRequest<{ created: number }>('/classifications/recalculate', { method: 'POST', csrfToken, body: filters.values }), onSuccess: () => { void client.invalidateQueries({ queryKey: ['performance-overview'] }); void client.invalidateQueries({ queryKey: ['performance-scorecard'] }); } });
   const trendParams = new URLSearchParams(); if (filters.values.financial_year) trendParams.set('financial_year', filters.values.financial_year); if (filters.values.data_origin) trendParams.set('data_origin', filters.values.data_origin); if (filters.values.dataset_version_id) trendParams.set('dataset_version_id', filters.values.dataset_version_id);
   const trends = useQuery({ queryKey: ['performance-trends', trendParams.toString()], queryFn: () => performanceRequest<{ series: Array<{ indicator_id: string; indicator: string | null; values: Array<{ period: string; achievement: string }> }>; note: string }>(`/overview/trends${querySuffix(trendParams)}`) });

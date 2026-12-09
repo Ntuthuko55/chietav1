@@ -11,8 +11,11 @@ from urllib.parse import parse_qs, urlparse
 
 import pyotp
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from openpyxl import load_workbook
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 
 FIXTURE_DIRECTORY = Path(__file__).resolve().parents[1] / "fixtures" / "phase3"
@@ -63,7 +66,18 @@ def test_synthetic_workbook_upload_review_and_approval(monkeypatch, tmp_path, re
     request.addfinalizer(reset_database_configuration)
     engine = db_session.get_engine()
     Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    command.upgrade(Config(str(Path(__file__).resolve().parents[2] / "alembic.ini")), "head")
+
+    from app.modules.performance.models import AppValidationRuleSet
+
+    with db_session.get_session_factory()() as db:
+        rule_set = db.scalar(
+            select(AppValidationRuleSet).where(AppValidationRuleSet.status == "active")
+        )
+        rule_set.version = 2
+        db.commit()
 
     storage = LocalStorageService()
     storage.store(io.BytesIO(b"storage smoke test"), "synthetic/preflight.txt")
@@ -158,7 +172,16 @@ def test_synthetic_workbook_upload_review_and_approval(monkeypatch, tmp_path, re
         acknowledge_current_policies(client)
         upload_headers = csrf_headers(client)
 
-        content = (FIXTURE_DIRECTORY / "synthetic_q2_app_sample.xlsx").read_bytes()
+        workbook = load_workbook(FIXTURE_DIRECTORY / "synthetic_q2_app_sample.xlsx")
+        metadata = workbook["About this fixture"]
+        metadata.title = "Source Metadata"
+        metadata.append(["data_origin", "SYNTHETIC"])
+        metadata.append(["financial_year", "2026/27"])
+        metadata.append(["reporting_period", "Q2"])
+        workbook_buffer = io.BytesIO()
+        workbook.save(workbook_buffer)
+        workbook.close()
+        content = workbook_buffer.getvalue()
         digest = hashlib.sha256(content).hexdigest()
 
         created = client.post(
@@ -313,7 +336,26 @@ def test_synthetic_workbook_upload_review_and_approval(monkeypatch, tmp_path, re
         owner_pending_headers = csrf_headers(client)
         enrollment = client.post("/api/v1/auth/mfa/enrol", json={}, headers=owner_pending_headers)
         assert enrollment.status_code == 200, enrollment.text
+        first_secret = parse_qs(urlparse(enrollment.json()["otpauth_uri"]).query)["secret"][0]
+        deferred = client.post("/api/v1/auth/mfa/defer", headers=owner_pending_headers)
+        assert deferred.status_code == 200, deferred.text
+        assert deferred.json()["status"] == "onboarding_required"
+        assert deferred.json()["next_route"] == "/onboarding"
+        assert client.get("/api/v1/auth/session").json()["status"] == "onboarding_required"
+
+        client.post("/api/v1/auth/logout", headers=csrf_headers(client))
+        owner_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "phase3.owner@synthetic.test", "password": "Synthetic!Password2026"},
+            headers={"Origin": "http://localhost:5173"},
+        )
+        assert owner_login.status_code == 200, owner_login.text
+        assert owner_login.json()["status"] == "mfa_setup_required"
+        owner_pending_headers = csrf_headers(client)
+        enrollment = client.post("/api/v1/auth/mfa/enrol", json={}, headers=owner_pending_headers)
+        assert enrollment.status_code == 200, enrollment.text
         secret = parse_qs(urlparse(enrollment.json()["otpauth_uri"]).query)["secret"][0]
+        assert secret != first_secret
         verification = client.post(
             "/api/v1/auth/mfa/enrol",
             json={"code": pyotp.TOTP(secret).now()},
@@ -376,3 +418,46 @@ def test_synthetic_workbook_upload_review_and_approval(monkeypatch, tmp_path, re
         )
         assert collection_item.status_code == 200, collection_item.text
         assert collection_item.json()["added"] is True
+
+        # The owner can authorise but cannot execute APP validation.
+        validation_path = f"/api/v1/performance/dataset-versions/{result['version_id']}/validate"
+        denied = client.post(validation_path, json={}, headers=csrf_headers(client))
+        assert denied.status_code == 403, denied.text
+        client.post("/api/v1/auth/logout", headers=csrf_headers(client))
+        analyst_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "phase3.uploader@synthetic.test", "password": "Synthetic!Password2026"},
+            headers={"Origin": "http://localhost:5173"},
+        )
+        assert analyst_login.status_code == 200, analyst_login.text
+        validation = client.post(validation_path, json={}, headers=csrf_headers(client))
+        assert validation.status_code == 201, validation.text
+        saved_run = validation.json()
+        assert saved_run["rule_set_version"] == 2
+        assert saved_run["summary"]["indicator_count"] == 2
+        assert len(saved_run["rule_results"]) == 8
+        assert saved_run["summary"]["data_origin"] == "SYNTHETIC"
+        run_detail = client.get(f"/api/v1/performance/validation-runs/{saved_run['id']}")
+        assert run_detail.status_code == 200, run_detail.text
+        assert run_detail.json()["rule_set_version"] == 2
+
+        filters = {"dataset_version_id": result["version_id"], "data_origin": "SYNTHETIC"}
+        overview = client.get("/api/v1/performance/overview", params=filters)
+        assert overview.status_code == 200, overview.text
+        assert overview.json()["total_indicators"] == 2
+        scorecard = client.get("/api/v1/performance/scorecard", params=filters)
+        assert scorecard.status_code == 200, scorecard.text
+        assert scorecard.json()["total"] == 2
+        record = scorecard.json()["items"][0]
+        assert record["period_target"] is not None
+        assert record["period_actual"] is not None
+        evidence = client.get(f"/api/v1/performance/scorecard/indicators/{record['id']}/evidence")
+        assert evidence.status_code == 200, evidence.text
+        assert evidence.json()
+        for export_format, signature in (("pdf", b"%PDF-"), ("xlsx", b"PK")):
+            report = client.get(
+                "/api/v1/performance/overview/export",
+                params={**filters, "format": export_format},
+            )
+            assert report.status_code == 200, report.text[:300]
+            assert report.content.startswith(signature)

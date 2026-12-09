@@ -17,7 +17,12 @@ class Settings(BaseSettings):
     )
 
     environment: Literal["development", "test", "staging", "production"] = "development"
-    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    cors_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    ]
     log_level: str = "INFO"
     docs_enabled: bool = True
     database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")
@@ -52,8 +57,8 @@ class Settings(BaseSettings):
     allow_owner_self_authorisation: bool = False
     session_cookie_name: str = "chieta_session"
     csrf_cookie_name: str = "chieta_csrf"
-    session_idle_minutes: int = 60
-    admin_idle_minutes: int = 60
+    session_idle_minutes: int = 30
+    admin_idle_minutes: int = 30
     session_absolute_hours: int = 12
     session_warning_minutes: int = 2
     login_failure_limit: int = 5
@@ -98,6 +103,14 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return self.cors_origins
+
+    @property
+    def local_mfa_setup_deferral_enabled(self) -> bool:
+        return self.local_auth_enabled and self.environment in {"development", "test"}
+
+    @property
+    def local_password_reset_enabled(self) -> bool:
+        return self.local_auth_enabled and self.environment in {"development", "test"}
 
     @field_validator("log_level")
     @classmethod

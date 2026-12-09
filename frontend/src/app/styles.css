@@ -165,6 +165,10 @@ body {
 .shell-main {
   min-inline-size: 0;
 }
+.shell-route-loading {
+  margin: 0 0 var(--space-8);
+  color: var(--colour-text-secondary);
+}
 .shell-main:focus {
   outline-offset: -4px;
   box-shadow: none;

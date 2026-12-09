@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -25,8 +35,16 @@ import {
 } from '../../api/client/catalogue';
 import { Button } from '../../components/buttons';
 import { Tabs } from '../../components/navigation';
+import { useTheme } from '../../design/theme';
 import { useIdentity } from '../../app/providers/IdentityProvider';
+import { CatalogueProfileCharts } from './CatalogueProfileCharts';
 import './catalogue.css';
+
+const CatalogueCsvPerformancePreview = lazy(() =>
+  import('../performance/PerformanceCsvVisualisations').then((module) => ({
+    default: module.CatalogueCsvPerformancePreview,
+  })),
+);
 
 interface Category {
   id: string;
@@ -717,6 +735,7 @@ export function DatasetDetailTabs({
 }
 
 export function DatasetDetailPage() {
+  const { theme } = useTheme();
   const { pathname } = useLocation();
   const datasetId = pathname.split('/').filter(Boolean).at(-1) ?? '';
   const [searchParams, setSearchParams] = useSearchParams();
@@ -746,6 +765,16 @@ export function DatasetDetailPage() {
       catalogueRequest<LineageItem[]>(`/datasets/${encodeURIComponent(datasetId)}/lineage`),
     enabled: tab === 'lineage',
   });
+  const profileColumns = useMemo(
+    () =>
+      (detail.data?.columns ?? []).map((column) => ({
+        original_name: column.original_name,
+        worksheet_id: column.worksheet_id,
+        missing_percent: column.missing_percent,
+        distinct_count: column.distinct_count,
+      })),
+    [detail.data?.columns],
+  );
   const [archiveMessage, setArchiveMessage] = useState('');
   const { session } = useIdentity();
   const queryClient = useQueryClient();
@@ -974,6 +1003,11 @@ export function DatasetDetailPage() {
                 )}
                 . Detailed source cell contents are never returned.
               </p>
+              <CatalogueProfileCharts
+                columns={profileColumns}
+                worksheets={worksheets}
+                theme={theme}
+              />
             </>
           )}
           {tab === 'lineage' &&
@@ -1185,7 +1219,16 @@ export function MyDatasetsPage() {
 }
 
 export function AuthorisationQueuePage() {
-  const [statusFilter, setStatusFilter] = useState('pending');
+  const [queueParams, setQueueParams] = useSearchParams();
+  const requestedStatus = queueParams.get('status') ?? 'pending';
+  const statusFilter = ['pending', 'approved', 'approved_with_conditions', 'changes_requested',
+    'rejected', 'expiring_30d', 'all'].includes(requestedStatus) ? requestedStatus : 'pending';
+  const setStatusFilter = (value: string) => {
+    const next = new URLSearchParams(queueParams);
+    next.set('status', value);
+    setQueueParams(next, { replace: true });
+  };
+  const queueLocation = useLocation();
   const [evidenceError, setEvidenceError] = useState('');
   const queue = useQuery({
     queryKey: ['catalogue-authorisations', statusFilter],
@@ -1208,8 +1251,15 @@ export function AuthorisationQueuePage() {
       setActiveId('');
       void queryClient.invalidateQueries({ queryKey: ['catalogue-authorisations'] });
       void queryClient.invalidateQueries({ queryKey: ['catalogue-datasets'] });
+      void queryClient.invalidateQueries({ queryKey: ['workspace-documents'] });
+      void queryClient.invalidateQueries({ queryKey: ['workspace-performance'] });
     },
   });
+  useEffect(() => {
+    if (queue.data && queueLocation.hash.startsWith('#request-')) {
+      document.getElementById(queueLocation.hash.slice(1))?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [queue.data, queueLocation.hash]);
   return (
     <main className="catalogue-page">
       <PageHeading
@@ -1239,7 +1289,7 @@ export function AuthorisationQueuePage() {
       ) : queue.data?.length ? (
         <div className="catalogue-queue-list">
           {queue.data.map((item) => (
-            <article className="catalogue-queue-card" key={item.id}>
+            <article className="catalogue-queue-card" key={item.id} id={`request-${item.id}`}>
               <header>
                 <div>
                   <p className="catalogue-eyebrow">REQUEST {item.reference}</p>
@@ -1317,12 +1367,13 @@ export function AuthorisationQueuePage() {
                           rows={3}
                           minLength={5}
                           value={comments[item.id] ?? ''}
-                          onChange={(event) =>
+                          onChange={(event) => {
+                            const value = event.currentTarget.value;
                             setComments((values) => ({
                               ...values,
-                              [item.id]: event.currentTarget.value,
-                            }))
-                          }
+                              [item.id]: value,
+                            }));
+                          }}
                         />
                       </label>
                       <label>
@@ -1330,12 +1381,13 @@ export function AuthorisationQueuePage() {
                         <textarea
                           rows={2}
                           value={conditions[item.id] ?? ''}
-                          onChange={(event) =>
+                          onChange={(event) => {
+                            const value = event.currentTarget.value;
                             setConditions((values) => ({
                               ...values,
-                              [item.id]: event.currentTarget.value,
-                            }))
-                          }
+                              [item.id]: value,
+                            }));
+                          }}
                         />
                       </label>
                       <div className="catalogue-button-row">
@@ -1586,6 +1638,7 @@ export function CatalogueUploadPage() {
   const [error, setError] = useState<unknown>(null);
   const [success, setSuccess] = useState('');
   const [draftSaveStatus, setDraftSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [savingDraft, setSavingDraft] = useState(false);
   const [selectedSheets, setSelectedSheets] = useState<number[]>([]);
   const [headerRows, setHeaderRows] = useState<Record<number, number>>({});
   const [draft, setDraft] = useState<WizardDraft>(blankDraft);
@@ -1615,22 +1668,32 @@ export function CatalogueUploadPage() {
   const categories = useQuery({
     queryKey: ['catalogue-categories'],
     queryFn: () => catalogueRequest<Category[]>('/categories'),
+    enabled: step >= 4,
+    staleTime: 60_000,
   });
   const purposes = useQuery({
     queryKey: ['catalogue-purposes'],
     queryFn: () => catalogueRequest<Purpose[]>('/purposes'),
+    enabled: step >= 4,
+    staleTime: 60_000,
   });
   const owners = useQuery({
     queryKey: ['catalogue-owners'],
     queryFn: () => catalogueRequest<DataOwner[]>('/owners'),
+    enabled: step >= 4,
+    staleTime: 60_000,
   });
   const templates = useQuery({
     queryKey: ['catalogue-mapping-templates'],
     queryFn: () => catalogueRequest<MappingTemplate[]>('/mapping-templates'),
+    enabled: step >= 3,
+    staleTime: 60_000,
   });
   const financialYears = useQuery({
     queryKey: ['financial-years'],
     queryFn: () => identityRequest<FinancialYearOption[]>('/reporting/financial-years'),
+    enabled: step >= 4,
+    staleTime: 60_000,
   });
   const reportingPeriods = useQuery({
     queryKey: ['catalogue-reporting-periods', draft.source.financial_year_id],
@@ -1638,12 +1701,14 @@ export function CatalogueUploadPage() {
       identityRequest<ReportingPeriodOption[]>(
         `/reporting/periods?financial_year_id=${encodeURIComponent(draft.source.financial_year_id)}`,
       ),
-    enabled: Boolean(draft.source.financial_year_id),
+    enabled: step >= 4 && Boolean(draft.source.financial_year_id),
+    staleTime: 60_000,
   });
   const versionTarget = useQuery({
     queryKey: ['catalogue-version-target', datasetId],
     queryFn: () => catalogueRequest<DatasetDetail>(`/datasets/${encodeURIComponent(datasetId!)}`),
     enabled: Boolean(datasetId && !uploadId),
+    staleTime: 60_000,
   });
   const upload = uploadQuery.data;
   const uploadWorksheets = upload?.worksheets;
@@ -1753,6 +1818,15 @@ export function CatalogueUploadPage() {
     if (sheetsWithMissingFields.length)
       submissionBlockers.push(`Fix worksheet mappings: ${sheetsWithMissingFields.join('; ')}.`);
   }
+  const csvPreviewSheet = profile?.sheets.find((sheet) => sheet.worksheet_index === 0);
+  const csvPreviewMappings = Object.fromEntries(
+    Object.entries(draft.mapping.values).flatMap(([key, canonicalField]) => {
+      const [sheetIndex, position] = key.split(':').map(Number);
+      return sheetIndex === (csvPreviewSheet?.worksheet_index ?? 0) && canonicalField
+        ? [[position, canonicalField] as const]
+        : [];
+    }),
+  );
 
   useEffect(() => {
     if (!upload || hydratedUploadId.current === upload.id) return;
@@ -1864,11 +1938,14 @@ export function CatalogueUploadPage() {
   const saveCurrentDraft = async () => {
     setError(null);
     setSuccess('');
+    setSavingDraft(true);
     try {
       await saveDraft(step);
       setSuccess('Draft saved. You can return to this upload and continue later.');
     } catch (caught) {
       setError(caught);
+    } finally {
+      setSavingDraft(false);
     }
   };
   const setText = (section: 'overview' | 'source' | 'authorisation', key: string, value: string) =>
@@ -2174,6 +2251,7 @@ export function CatalogueUploadPage() {
           : 'Dataset submitted. It remains unavailable for analysis until the assigned Data Owner decides.',
       );
       await queryClient.invalidateQueries({ queryKey: ['my-datasets'] });
+      await queryClient.invalidateQueries({ queryKey: ['workspace-documents'] });
     } catch (caught) {
       setError(caught);
     }
@@ -2186,10 +2264,19 @@ export function CatalogueUploadPage() {
     'Access and sensitivity',
     'Review',
   ];
-  const progressStep = (next: number) =>
-    void saveDraft(next)
-      .then(() => setRoute(next))
-      .catch((caught) => setError(caught));
+  const progressStep = async (next: number) => {
+    setError(null);
+    setSuccess('');
+    setSavingDraft(true);
+    try {
+      await saveDraft(next);
+      setRoute(next);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setSavingDraft(false);
+    }
+  };
 
   if (submitted)
     return (
@@ -2268,6 +2355,18 @@ export function CatalogueUploadPage() {
         </p>
       )}
       {uploadQuery.isFetching && uploadId && <p role="status">Restoring your saved upload…</p>}
+      {selectedFile?.name.toLowerCase().endsWith('.csv') &&
+        step !== 3 &&
+        (!uploadId || (upload && selectedFile.name === upload.filename)) && (
+          <Suspense fallback={<p role="status">Loading performance charts…</p>}>
+            <CatalogueCsvPerformancePreview
+              key={`${selectedFile.name}-${selectedFile.lastModified}`}
+              file={selectedFile}
+              headerRow={csvPreviewSheet?.header_row ?? headerRows[0] ?? 1}
+              mappedColumns={csvPreviewMappings}
+            />
+          </Suspense>
+        )}
       {!uploadId && step === 1 && (
         <section className="catalogue-wizard-card">
           <div className="catalogue-wizard-intro">
@@ -2624,11 +2723,46 @@ export function CatalogueUploadPage() {
               </Button>
             </fieldset>
           )}
+          {upload.filename.toLowerCase().endsWith('.csv') && (
+            <section className="catalogue-csv-preview-area">
+              <h3>Preview this uploaded CSV</h3>
+              <p>
+                Select the same CSV from this device to preview its performance values. If the
+                column names are different, map the target and actual fields above first. This
+                preview stays in your browser and does not publish APP records.
+              </p>
+              <label className="catalogue-csv-preview-file">
+                <span>Original CSV file</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={(event) => setSelectedFile(event.currentTarget.files?.[0] ?? null)}
+                />
+                <small>{selectedFile?.name ?? 'Choose the CSV used for this upload'}</small>
+              </label>
+              {selectedFile && selectedFile.name !== upload.filename && (
+                <p className="catalogue-csv-preview-error" role="alert">
+                  Choose the same file name as the uploaded source ({upload.filename}) to preview
+                  it.
+                </p>
+              )}
+              {selectedFile && selectedFile.name === upload.filename && (
+                <Suspense fallback={<p role="status">Loading performance charts…</p>}>
+                  <CatalogueCsvPerformancePreview
+                    key={`${selectedFile.name}-${selectedFile.lastModified}`}
+                    file={selectedFile}
+                    headerRow={csvPreviewSheet?.header_row ?? headerRows[0] ?? 1}
+                    mappedColumns={csvPreviewMappings}
+                  />
+                </Suspense>
+              )}
+            </section>
+          )}
           <div className="catalogue-wizard-actions">
             <Button variant="secondary" onClick={() => setRoute(2)}>
               Back
             </Button>
-            <Button onClick={() => void progressStep(4)}>
+            <Button loading={savingDraft} onClick={() => void progressStep(4)}>
               Continue
               <ArrowRight size={15} />
             </Button>
@@ -3003,18 +3137,19 @@ export function CatalogueUploadPage() {
                           <span>Sensitivity</span>
                           <select
                             value={draft.sensitivity.classifications[key] ?? 'unclassified'}
-                            onChange={(event) =>
+                            onChange={(event) => {
+                              const classification = event.currentTarget.value;
                               setDraft((current) => ({
                                 ...current,
                                 sensitivity: {
                                   ...current.sensitivity,
                                   classifications: {
                                     ...current.sensitivity.classifications,
-                                    [key]: event.currentTarget.value,
+                                    [key]: classification,
                                   },
                                 },
-                              }))
-                            }
+                              }));
+                            }}
                           >
                             {[
                               'unclassified',
@@ -3033,18 +3168,19 @@ export function CatalogueUploadPage() {
                           <span>Treatment</span>
                           <select
                             value={draft.sensitivity.treatments[key] ?? 'review'}
-                            onChange={(event) =>
+                            onChange={(event) => {
+                              const treatment = event.currentTarget.value;
                               setDraft((current) => ({
                                 ...current,
                                 sensitivity: {
                                   ...current.sensitivity,
                                   treatments: {
                                     ...current.sensitivity.treatments,
-                                    [key]: event.currentTarget.value,
+                                    [key]: treatment,
                                   },
                                 },
-                              }))
-                            }
+                              }));
+                            }}
                           >
                             {['review', 'mask', 'pseudonymise', 'generalise', 'drop', 'show'].map(
                               (value) => (
@@ -3097,10 +3233,14 @@ export function CatalogueUploadPage() {
             <Button variant="secondary" onClick={() => setRoute(3)}>
               Back
             </Button>
-            <Button variant="secondary" onClick={() => void saveCurrentDraft()}>
+            <Button
+              variant="secondary"
+              loading={savingDraft}
+              onClick={() => void saveCurrentDraft()}
+            >
               Save draft
             </Button>
-            <Button onClick={() => void progressStep(5)}>
+            <Button loading={savingDraft} onClick={() => void progressStep(5)}>
               Review submission
               <ArrowRight size={15} />
             </Button>

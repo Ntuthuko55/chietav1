@@ -7,7 +7,6 @@ import {
   Boxes,
   CalendarDays,
   ChartNoAxesCombined,
-  Check,
   ChevronDown,
   CircleHelp,
   Database,
@@ -47,18 +46,6 @@ interface NavigationItem {
   icon: string;
   status: string;
   children: NavigationItem[];
-}
-interface WorkspaceSummary {
-  display_name: string;
-  roles: string[];
-  active_role: string | null;
-  quick_actions: NavigationItem[];
-  tasks: unknown[];
-  pending_approvals: unknown[];
-  recent_items: NavigationItem[];
-  favourites: NavigationItem[];
-  unread_notifications: number;
-  empty_state: Record<string, string>;
 }
 interface NotificationItem {
   id: string;
@@ -785,153 +772,7 @@ export function DataLabShell() {
   );
 }
 
-export function WorkspacePage() {
-  const workspace = useQuery({
-    queryKey: ['workspace'],
-    queryFn: () => identityRequest<WorkspaceSummary>('/workspace/summary'),
-  });
-  const { session } = useIdentity();
-  const queryClient = useQueryClient();
-  const [error, setError] = useState('');
-  async function toggleFavourite(item: NavigationItem, saved: boolean) {
-    setError('');
-    try {
-      await identityRequest(`/me/favourites/${item.id}`, {
-        method: saved ? 'DELETE' : 'PUT',
-        csrfToken: session?.csrf_token,
-      });
-      await queryClient.invalidateQueries({ queryKey: ['workspace'] });
-    } catch {
-      setError('This item could not be saved to your favourites.');
-    }
-  }
-  if (workspace.isPending)
-    return (
-      <main className="workspace-page">
-        <p role="status">Loading your workspace…</p>
-      </main>
-    );
-  if (workspace.error || !workspace.data)
-    return (
-      <main className="workspace-page">
-        <h1>Workspace unavailable</h1>
-        <p>Your role-specific workspace could not be loaded.</p>
-        <Button variant="secondary" onClick={() => void workspace.refetch()}>
-          Retry
-        </Button>
-      </main>
-    );
-  const data = workspace.data;
-  return (
-    <main className="workspace-page">
-      <header className="workspace-heading">
-        <div>
-          <p className="workspace-eyebrow">S-03 · PERSONAL WORKSPACE</p>
-          <h1>Welcome, {data.display_name.split(' ')[0]}</h1>
-          <p>Your CHIETA Data Lab workspace is ready.</p>
-        </div>
-        <span className="workspace-role">
-          <UserRound size={15} />
-          {data.active_role ?? data.roles.join(' · ')}
-        </span>
-      </header>
-      <section className="workspace-section">
-        <div className="workspace-section-heading">
-          <div>
-            <p className="workspace-eyebrow">YOUR ACCESS</p>
-            <h2>Quick access</h2>
-          </div>
-          <span>{data.quick_actions.length} permitted resources</span>
-        </div>
-        {data.quick_actions.length ? (
-          <div className="workspace-action-grid">
-            {data.quick_actions.slice(0, 8).map((item) => {
-              const Icon = iconMap[item.icon] ?? Boxes;
-              const saved = data.favourites.some((entry) => entry.id === item.id);
-              return (
-                <article className="workspace-action-card" key={item.id}>
-                  <Link to={item.route}>
-                    <span className="workspace-action-icon">
-                      <Icon size={19} />
-                    </span>
-                    <span>
-                      <strong>{item.label}</strong>
-                      <small>
-                        {item.status === 'planned' ? 'Planned for a later phase' : item.screen_id}
-                      </small>
-                    </span>
-                  </Link>
-                  <button
-                    className="favourite-button"
-                    aria-label={`${saved ? 'Remove' : 'Add'} ${item.label} ${saved ? 'from' : 'to'} favourites`}
-                    aria-pressed={saved}
-                    onClick={() => void toggleFavourite(item, saved)}
-                  >
-                    <Star size={17} fill={saved ? 'currentColor' : 'none'} />
-                  </button>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="workspace-empty">
-            <Boxes size={22} />
-            <p>No quick actions are assigned to your role yet.</p>
-          </div>
-        )}
-      </section>
-      <div className="workspace-columns">
-        <section className="workspace-panel">
-          <div className="workspace-section-heading">
-            <div>
-              <p className="workspace-eyebrow">YOUR WORK</p>
-              <h2>Tasks and approvals</h2>
-            </div>
-          </div>
-          <div className="workspace-empty">
-            <Check size={21} />
-            <p>No assigned tasks or approvals are available.</p>
-            <small>Task workflows will appear here when configured.</small>
-          </div>
-        </section>
-        <section className="workspace-panel">
-          <div className="workspace-section-heading">
-            <div>
-              <p className="workspace-eyebrow">PICK UP WHERE YOU LEFT OFF</p>
-              <h2>Recent items</h2>
-            </div>
-          </div>
-          {data.recent_items.length ? (
-            <ul className="workspace-link-list">
-              {data.recent_items.map((item) => (
-                <li key={item.id}>
-                  <Link to={item.route}>
-                    {item.label}
-                    <small>{item.screen_id}</small>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="workspace-empty">
-              <FileText size={21} />
-              <p>Resources you open will appear here.</p>
-            </div>
-          )}
-        </section>
-      </div>
-      {error && (
-        <p className="identity-alert" role="alert">
-          {error}
-        </p>
-      )}
-      <p className="workspace-footnote">
-        No operational counts or performance values are shown until verified CHIETA data sources are
-        connected.
-      </p>
-    </main>
-  );
-}
+export { WorkspacePage } from '../../modules/workspace/WorkspaceDashboard';
 
 export function PlannedModulePage() {
   const location = useLocation();

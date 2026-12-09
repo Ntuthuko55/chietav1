@@ -4,8 +4,8 @@ Phase 2 implements identity, application shell and navigation foundations from t
 
 | Requirement | Implementation | Status / boundary |
 | --- | --- | --- |
-| A-01 sign-in and recovery | Local development sign-in, password lockout, rate limiting, generic errors, OIDC authorization/callback, validated redirect to the configured OIDC recovery URL | Local auth is development/test only; OIDC provider and mail delivery are not configured |
-| A-02 multi-factor auth | Six-digit TOTP, QR setup, paste support, role-required MFA, recovery codes, attempt lockout, remembered-device token for eligible roles | Requires persistent `CHIETA_MFA_ENCRYPTION_KEY`; Admin and Data Owner cannot bypass MFA |
+| A-01 sign-in and recovery | Local development sign-in and no-email password reset, password lockout, rate limiting, generic errors, OIDC authorization/callback, validated redirect to the configured OIDC recovery URL | Local password reset is limited to development/test with local auth enabled; OIDC provider and mail delivery are not configured |
+| A-02 multi-factor auth | Six-digit TOTP, QR setup, paste support, role-required MFA, recovery codes, attempt lockout, remembered-device token for eligible roles | Requires persistent `CHIETA_MFA_ENCRYPTION_KEY`; local development sign-in can defer setup until the next sign-in, while staging and production keep role-required MFA enforced |
 | A-03 onboarding | Password change and versioned confidentiality, IP and personal-information acknowledgement records | Seeded copy is clearly marked a development draft; requires CHIETA legal approval |
 | A-04 application shell | Permission-filtered desktop/mobile navigation, search, reporting context, notifications, user menu and role switch | Future analytical destinations remain explicitly planned and disabled |
 | A-05 workspace | Role-specific personal workspace summary and task empty states | No programme-performance or operational data is fabricated |

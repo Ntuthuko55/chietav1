@@ -2,7 +2,7 @@
 
 ## Current repository state
 
-The Alembic chain has a single head `a6e0b4c92f31`, following Phase 9 `c91de24b7a60` and Phase 10 revisions `df47a910c6b2`, `ea91bc340d72`, `a6e0b4c92f31`. The Phase 9 report records Supabase at `c91de24b7a60` on 7 December 2026. The Phase 10 revisions have not been applied to Supabase. Offline SQL rendering is not database migration verification.
+The Alembic chain has a single head `a6e0b4c92f31`, following Phase 9 `c91de24b7a60` and Phase 10 revisions `df47a910c6b2`, `ea91bc340d72`, `a6e0b4c92f31`. On 8 December 2026 the configured database was read-only checked at revision `a6e0b4c92f31`. This check does not identify or authorize a production target. The complete chain was migrated only in an isolated temporary database for integration testing; no migration was issued to the configured target during this audit. Confirm target, backup and change approval before any shared/production migration.
 
 ## Safe development procedure
 

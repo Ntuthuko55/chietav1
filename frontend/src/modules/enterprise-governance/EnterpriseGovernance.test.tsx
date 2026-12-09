@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '../../design/theme';
 import { identityRequest } from '../../api/client/identity';
 import { EnterpriseGovernancePage } from './EnterpriseGovernance';
 
@@ -15,7 +16,11 @@ function renderGovernance(path: string) {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
-        <Routes><Route path="*" element={<EnterpriseGovernancePage />} /></Routes>
+        <ThemeProvider theme="light" persist={false}>
+          <Routes>
+            <Route path="*" element={<EnterpriseGovernancePage />} />
+          </Routes>
+        </ThemeProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -40,8 +45,14 @@ describe('enterprise governance', () => {
     vi.mocked(identityRequest).mockResolvedValue({ data: {}, limitations: [] });
     renderGovernance('/governance');
 
-    expect(screen.getByRole('link', { name: 'Data quality' })).toHaveAttribute('href', '/governance/data-quality');
-    expect(screen.getByRole('link', { name: 'Operational readiness' })).toHaveAttribute('href', '/administration/operational-readiness');
+    expect(screen.getByRole('link', { name: 'Data quality' })).toHaveAttribute(
+      'href',
+      '/governance/data-quality',
+    );
+    expect(screen.getByRole('link', { name: 'Operational readiness' })).toHaveAttribute(
+      'href',
+      '/administration/operational-readiness',
+    );
   });
 
   it('queues quality validation for the entered authorised dataset', async () => {
@@ -51,10 +62,12 @@ describe('enterprise governance', () => {
     fireEvent.change(input, { target: { value: 'synthetic-dataset-id' } });
     fireEvent.click(screen.getByRole('button', { name: 'Queue quality validation' }));
 
-    await waitFor(() => expect(identityRequest).toHaveBeenCalledWith(
-      '/governance/data-quality/validate?dataset_id=synthetic-dataset-id',
-      expect.objectContaining({ method: 'POST', csrfToken: 'synthetic-csrf' }),
-    ));
+    await waitFor(() =>
+      expect(identityRequest).toHaveBeenCalledWith(
+        '/governance/data-quality/validate?dataset_id=synthetic-dataset-id',
+        expect.objectContaining({ method: 'POST', csrfToken: 'synthetic-csrf' }),
+      ),
+    );
   });
 
   it('offers profile-backed rule types and both finding workflows', async () => {

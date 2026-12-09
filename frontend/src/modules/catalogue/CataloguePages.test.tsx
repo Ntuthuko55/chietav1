@@ -4,9 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
+import { ThemeProvider } from '../../design/theme';
 import { catalogueRequest, uploadCatalogueEvidence } from '../../api/client/catalogue';
 import { identityRequest } from '../../api/client/identity';
 import {
+  AuthorisationQueuePage,
   CataloguePage,
   CatalogueUploadDraftsPage,
   CatalogueUploadPage,
@@ -21,6 +23,12 @@ vi.mock('../../api/client/catalogue', async (original) => ({
   ...(await original<typeof import('../../api/client/catalogue')>()),
   catalogueRequest: vi.fn(),
   uploadCatalogueEvidence: vi.fn(),
+}));
+vi.mock('../performance/PerformanceVisuals', () => ({
+  DistributionChart: ({ title }: { title: string }) => <div>{title}</div>,
+  ProgrammeStatusChart: ({ title }: { title: string }) => <div>{title}</div>,
+  TargetActualChart: ({ title }: { title: string }) => <div>{title}</div>,
+  PerformanceTrendChart: ({ title }: { title: string }) => <div>{title}</div>,
 }));
 
 const dataset = {
@@ -44,6 +52,30 @@ const dataset = {
   },
 };
 
+const authorisationRequest = {
+  id: 'synthetic-authorisation',
+  dataset_id: 'synthetic-dataset',
+  dataset_name: 'Synthetic APP review dataset',
+  requester: 'Synthetic Analyst',
+  owner: 'Synthetic Data Owner',
+  purpose_id: 'synthetic-purpose',
+  lawful_basis: 'public_function',
+  reference: 'SYNTHETIC-ONLY',
+  student_access: 'no_access',
+  conditions: 'Synthetic test records only',
+  valid_from: '2026-01-01',
+  valid_until: '2026-12-31',
+  status: 'pending',
+  comments: '',
+  submitted_at: '2026-01-15T12:00:00Z',
+  dataset_sensitivity: 'internal',
+  record_count: 58,
+  waiting_days: 1,
+  evidence: null,
+  can_decide: true,
+};
+
+
 function LocationText() {
   return <output aria-label="Current route">{useLocation().search}</output>;
 }
@@ -52,10 +84,12 @@ function renderPage(page: ReactNode, route = '/catalogue') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        {page}
-        <LocationText />
-      </MemoryRouter>
+      <ThemeProvider theme="light" persist={false}>
+        <MemoryRouter initialEntries={[route]}>
+          {page}
+          <LocationText />
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   );
   return client;
@@ -69,6 +103,56 @@ beforeEach(() => {
 });
 
 describe('Catalogue navigation', () => {
+  it('accepts decision comments and submits them without crashing the route', async () => {
+    let decisionBody: unknown;
+    let decided = false;
+    vi.mocked(catalogueRequest).mockImplementation(async (path, options) => {
+      if (path.startsWith('/authorisations?')) return decided ? [] : [authorisationRequest];
+      if (path.endsWith('/decision')) {
+        decisionBody = options?.body;
+        decided = true;
+        return { id: authorisationRequest.id, status: 'changes_requested' };
+      }
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage(<AuthorisationQueuePage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Review and decide' }));
+    const comments = screen.getByRole('textbox', { name: 'Decision comments' });
+    await user.type(comments, 'Please update the source reference.');
+    expect(comments).toHaveValue('Please update the source reference.');
+    await user.click(screen.getByRole('button', { name: 'Request changes' }));
+
+    await waitFor(() => expect(decisionBody).toEqual({
+      decision: 'changes_requested',
+      comments: 'Please update the source reference.',
+      conditions: '',
+    }));
+    expect(await screen.findByText('No requests are waiting')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Sensitivity', 'internal'],
+    ['Quality', 'passed'],
+    ['Lifecycle status', 'draft'],
+    ['Sort by', 'record_count'],
+    ['Order', 'desc'],
+  ])('returns to page one after changing %s', async (label, value) => {
+    vi.mocked(catalogueRequest).mockImplementation(async (path) => {
+      if (!path.startsWith('/datasets?')) return [];
+      const query = new URLSearchParams(path.split('?')[1]);
+      return { items: [dataset], total: 50, page: Number(query.get('page')), page_size: 25 };
+    });
+    const user = userEvent.setup();
+    renderPage(<CataloguePage />);
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await screen.findByText('Page 2 of 2');
+    await user.selectOptions(screen.getByRole('combobox', { name: label }), value);
+    await screen.findByText('Page 1 of 2');
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  });
+
   it.each([
     ['Sensitivity', 'internal'],
     ['Quality', 'passed'],
@@ -124,6 +208,188 @@ describe('Catalogue navigation', () => {
 });
 
 describe('Upload draft editing', () => {
+  it('previews a selected CSV before it is sent through the catalogue upload', async () => {
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?step=1');
+    const picker = document.querySelector<HTMLInputElement>(
+      '.catalogue-file-picker input[type="file"]',
+    );
+    expect(picker).not.toBeNull();
+    await user.upload(
+      picker!,
+      new File(['period_target,period_actual\n10,12'], 'synthetic-app.csv', {
+        type: 'text/csv',
+      }),
+    );
+
+    expect(await screen.findByText('Performance charts for this CSV')).toBeVisible();
+    expect(
+      screen.getByText(/LOCAL PREVIEW.*synthetic-app.csv.*NOT AUTHORISED APP RECORDS/),
+    ).toBeVisible();
+    expect(await screen.findByText('Selected-period target comparison')).toBeVisible();
+  });
+
+  it('previews an uploaded CSV locally in the profile and mapping step', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic-app.csv',
+      file_size: 100,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 3,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [
+            {
+              worksheet_name: 'APP data',
+              worksheet_index: 0,
+              header_row: 1,
+              record_count: 1,
+              blank_rows: 0,
+              column_count: 2,
+              excel_error_count: 0,
+              columns: [],
+            },
+          ],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 2,
+          excel_error_count: 0,
+          structural_status: 'passed',
+        },
+      },
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) =>
+      path === '/uploads/synthetic-upload' ? upload : [],
+    );
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=3');
+
+    const file = new File(
+      ['financial_year,reporting_period,period_target,period_actual\n2026/27,Q1,10,12'],
+      'synthetic-app.csv',
+      { type: 'text/csv' },
+    );
+    await user.upload(await screen.findByLabelText(/Original CSV file/), file);
+
+    expect(await screen.findByText('Performance charts for this CSV')).toBeVisible();
+    expect(
+      screen.getByText(/LOCAL PREVIEW.*synthetic-app.csv.*NOT AUTHORISED APP RECORDS/),
+    ).toBeVisible();
+    expect(await screen.findByText('Actual-to-target ratio trend')).toBeVisible();
+  });
+
+  it('updates sensitivity and treatment selections without a deferred event error', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 4,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [
+            {
+              worksheet_name: 'Synthetic APP',
+              worksheet_index: 0,
+              columns: [
+                {
+                  position: 0,
+                  original_name: 'Learner ID',
+                  sensitivity_suggestions: ['learner_identifier'],
+                },
+              ],
+            },
+          ],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 1,
+          excel_error_count: 0,
+          structural_status: 'passed',
+        },
+      },
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) => {
+      if (path === '/uploads/synthetic-upload') return upload;
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=4');
+
+    const sensitivity = await screen.findByLabelText('Sensitivity');
+    const treatment = screen.getByLabelText('Treatment');
+    await user.selectOptions(sensitivity, 'restricted');
+    await user.selectOptions(treatment, 'mask');
+
+    expect(sensitivity).toHaveValue('restricted');
+    expect(treatment).toHaveValue('mask');
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+  });
+
+  it('opens the review step while the background upload refresh is still pending', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 4,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 1,
+          excel_error_count: 0,
+          structural_status: 'passed',
+        },
+      },
+    };
+    let uploadReads = 0;
+    let finishRefresh: (() => void) | undefined;
+    const pendingRefresh = new Promise<typeof upload>((resolve) => {
+      finishRefresh = () => resolve(upload);
+    });
+    vi.mocked(catalogueRequest).mockImplementation(async (path) => {
+      if (path === '/uploads/synthetic-upload') {
+        uploadReads += 1;
+        return uploadReads === 1 ? upload : pendingRefresh;
+      }
+      if (path === '/uploads/synthetic-upload/draft') return { saved: true };
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=4');
+
+    await user.click(await screen.findByRole('button', { name: 'Review submission' }));
+
+    expect(await screen.findByRole('heading', { name: 'Review before submission' })).toBeVisible();
+    expect(catalogueRequest).toHaveBeenCalledWith(
+      '/uploads/synthetic-upload/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({ current_step: 5 }),
+      }),
+    );
+    finishRefresh?.();
+  });
+
   it('applies an explicitly chosen sensitivity and treatment to every profile column', async () => {
     const upload = {
       id: 'synthetic-upload',

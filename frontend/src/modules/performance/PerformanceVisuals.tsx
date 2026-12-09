@@ -1,5 +1,10 @@
 import { BarChart as EBarChart, LineChart, PieChart } from 'echarts/charts';
-import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
+import {
+  AriaComponent,
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+} from 'echarts/components';
 import { init, use as register } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { useEffect, useId, useMemo, useRef } from 'react';
@@ -7,19 +12,36 @@ import { getChartTheme } from '../../design/charts/theme';
 import type { Theme } from '../../design/theme';
 import './performance-intelligence.css';
 
-register([EBarChart, LineChart, PieChart, AriaComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
+register([
+  EBarChart,
+  LineChart,
+  PieChart,
+  AriaComponent,
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+  CanvasRenderer,
+]);
 
 type DistributionItem = { status: string; label: string; colour: string; count: number };
-type ProgrammeValue = { programme: string; additive_target: string | null; additive_actual: string | null };
+type ProgrammeValue = {
+  programme: string;
+  additive_target: string | null;
+  additive_actual: string | null;
+};
 
 export function DistributionChart({
   data,
   theme,
   onSelect,
+  title = 'Performance distribution',
+  description = 'Indicators by configured classification. Select a segment to filter the scorecard.',
 }: {
   data: DistributionItem[];
   theme: Theme;
   onSelect?: (status: string) => void;
+  title?: string;
+  description?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -31,16 +53,18 @@ export function DistributionChart({
       aria: { enabled: true, decal: { show: true } },
       tooltip: { trigger: 'item' },
       legend: { bottom: 0 },
-      series: [{
-        type: 'pie',
-        radius: ['42%', '72%'],
-        data: data.map((item) => ({
-          name: item.label,
-          value: item.count,
-          status: item.status,
-          itemStyle: { color: item.colour },
-        })),
-      }],
+      series: [
+        {
+          type: 'pie',
+          radius: ['42%', '72%'],
+          data: data.map((item) => ({
+            name: item.label,
+            value: item.count,
+            status: item.status,
+            itemStyle: { color: item.colour },
+          })),
+        },
+      ],
     });
     chart.on('click', (params) => {
       const status = (params.data as { status?: string } | undefined)?.status;
@@ -55,17 +79,27 @@ export function DistributionChart({
   }, [data, onSelect, theme]);
   return (
     <figure className="ds-chart" aria-labelledby={`${id}-title`}>
-      <figcaption id={`${id}-title`} className="ds-type-h2">Performance distribution</figcaption>
-      <p>Indicators by configured classification. Select a segment to filter the scorecard.</p>
+      <figcaption id={`${id}-title`} className="ds-type-h2">
+        {title}
+      </figcaption>
+      <p>{description}</p>
       {data.length ? (
         <>
           <div ref={ref} className="ds-chart-plot" aria-hidden="true" />
           <details>
             <summary>Show data table</summary>
-            <ul>{data.map((item) => <li key={item.status}>{item.label}: {item.count}</li>)}</ul>
+            <ul>
+              {data.map((item) => (
+                <li key={item.status}>
+                  {item.label}: {item.count}
+                </li>
+              ))}
+            </ul>
           </details>
         </>
-      ) : <p role="status">No values to display.</p>}
+      ) : (
+        <p role="status">No values to display.</p>
+      )}
     </figure>
   );
 }
@@ -74,10 +108,20 @@ export function TargetActualChart({
   data,
   theme,
   onSelect,
+  title = 'Target versus actual by programme',
+  description = 'Only additive indicators are combined, grouped by measurement unit. Select a programme to open its scorecard.',
+  unit = 'APP units',
+  targetLabel = 'Additive target',
+  actualLabel = 'Additive actual',
 }: {
   data: ProgrammeValue[];
   theme: Theme;
   onSelect?: (programme: string) => void;
+  title?: string;
+  description?: string;
+  unit?: string;
+  targetLabel?: string;
+  actualLabel?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -90,11 +134,26 @@ export function TargetActualChart({
       tooltip: { trigger: 'axis' },
       legend: { top: 0 },
       grid: { left: 24, right: 20, bottom: 28, top: 45, containLabel: true },
-      xAxis: { type: 'category', data: data.map((item) => item.programme.replace(/^Programme [0-9]+\s*[-–:]?\s*/i, 'P')) },
-      yAxis: { type: 'value', name: 'APP units' },
+      xAxis: {
+        type: 'category',
+        data: data.map((item) => item.programme.replace(/^Programme [0-9]+\s*[-–:]?\s*/i, 'P')),
+      },
+      yAxis: { type: 'value', name: unit },
       series: [
-        { name: 'Additive target', type: 'bar', data: data.map((item) => item.additive_target === null ? null : Number(item.additive_target)) },
-        { name: 'Additive actual', type: 'bar', data: data.map((item) => item.additive_actual === null ? null : Number(item.additive_actual)) },
+        {
+          name: targetLabel,
+          type: 'bar',
+          data: data.map((item) =>
+            item.additive_target === null ? null : Number(item.additive_target),
+          ),
+        },
+        {
+          name: actualLabel,
+          type: 'bar',
+          data: data.map((item) =>
+            item.additive_actual === null ? null : Number(item.additive_actual),
+          ),
+        },
       ],
     });
     chart.on('click', (params) => {
@@ -107,23 +166,41 @@ export function TargetActualChart({
       resize.disconnect();
       chart.dispose();
     };
-  }, [data, onSelect, theme]);
+  }, [actualLabel, data, onSelect, targetLabel, theme, unit]);
   return (
     <figure className="ds-chart" aria-labelledby={`${id}-title`}>
-      <figcaption id={`${id}-title`} className="ds-type-h2">Target versus actual by programme</figcaption>
-      <p>Only additive indicators are combined, grouped by measurement unit. Select a programme to open its scorecard.</p>
+      <figcaption id={`${id}-title`} className="ds-type-h2">
+        {title}
+      </figcaption>
+      <p>{description}</p>
       {data.length ? (
         <>
           <div ref={ref} className="ds-chart-plot" aria-hidden="true" />
           <details>
             <summary>Show data table</summary>
             <table className="ds-table">
-              <thead><tr><th>Programme</th><th>Target</th><th>Actual</th></tr></thead>
-              <tbody>{data.map((item) => <tr key={item.programme}><th>{item.programme}</th><td>{item.additive_target ?? 'Unavailable'}</td><td>{item.additive_actual ?? 'Unavailable'}</td></tr>)}</tbody>
+              <thead>
+                <tr>
+                  <th>Programme</th>
+                  <th>{targetLabel.replace(/^Additive /, '')}</th>
+                  <th>{actualLabel.replace(/^Additive /, '')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.map((item) => (
+                  <tr key={item.programme}>
+                    <th>{item.programme}</th>
+                    <td>{item.additive_target ?? 'Unavailable'}</td>
+                    <td>{item.additive_actual ?? 'Unavailable'}</td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </details>
         </>
-      ) : <p role="status">No values to display.</p>}
+      ) : (
+        <p role="status">No values to display.</p>
+      )}
     </figure>
   );
 }
@@ -133,11 +210,15 @@ export function ProgrammeStatusChart({
   statusColours,
   theme,
   onSelect,
+  title = 'Performance classification by programme',
+  description = 'Counts use the active configured rules. Select a programme to filter the scorecard.',
 }: {
   programmes: Array<{ programme: string; distribution: Record<string, number> }>;
   statusColours: Record<string, { label: string; colour: string }>;
   theme: Theme;
   onSelect?: (programme: string) => void;
+  title?: string;
+  description?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -151,7 +232,12 @@ export function ProgrammeStatusChart({
       tooltip: { trigger: 'axis' },
       legend: { type: 'scroll' },
       grid: { left: 24, right: 20, bottom: 32, top: 48, containLabel: true },
-      xAxis: { type: 'category', data: programmes.map((item) => item.programme.replace(/^Programme [0-9]+\s*[-–:]?\s*/i, 'P')) },
+      xAxis: {
+        type: 'category',
+        data: programmes.map((item) =>
+          item.programme.replace(/^Programme [0-9]+\s*[-–:]?\s*/i, 'P'),
+        ),
+      },
       yAxis: { type: 'value', name: 'Indicators' },
       series: statuses.map((status) => ({
         name: statusColours[status].label,
@@ -174,33 +260,64 @@ export function ProgrammeStatusChart({
   }, [onSelect, programmes, statusColours, statuses, theme]);
   return (
     <figure className="ds-chart" aria-labelledby={`${id}-title`}>
-      <figcaption id={`${id}-title`} className="ds-type-h2">Performance classification by programme</figcaption>
-      <p>Counts use the active configured rules. Select a programme to filter the scorecard.</p>
+      <figcaption id={`${id}-title`} className="ds-type-h2">
+        {title}
+      </figcaption>
+      <p>{description}</p>
       {programmes.length ? (
         <>
           <div ref={ref} className="ds-chart-plot" aria-hidden="true" />
           <details>
             <summary>Show data table</summary>
-            <table className="ds-table"><thead><tr><th>Programme</th>{statuses.map((status) => <th key={status}>{statusColours[status].label}</th>)}</tr></thead><tbody>{programmes.map((programme) => <tr key={programme.programme}><th>{programme.programme}</th>{statuses.map((status) => <td key={status}>{programme.distribution[status] ?? 0}</td>)}</tr>)}</tbody></table>
+            <table className="ds-table">
+              <thead>
+                <tr>
+                  <th>Programme</th>
+                  {statuses.map((status) => (
+                    <th key={status}>{statusColours[status].label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {programmes.map((programme) => (
+                  <tr key={programme.programme}>
+                    <th>{programme.programme}</th>
+                    {statuses.map((status) => (
+                      <td key={status}>{programme.distribution[status] ?? 0}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </details>
         </>
-      ) : <p role="status">No programme records are available.</p>}
+      ) : (
+        <p role="status">No programme records are available.</p>
+      )}
     </figure>
   );
 }
 
-type TrendSeries = { indicator_id: string; indicator: string | null; values: Array<{ period: string; achievement: string }> };
+type TrendSeries = {
+  indicator_id: string;
+  indicator: string | null;
+  values: Array<{ period: string; achievement: string }>;
+};
 
 export function PerformanceTrendChart({
   data,
   note,
   theme,
   onSelect,
+  title = 'Comparable indicator trends',
+  interactionHint = 'Select a line to open the indicator scorecard.',
 }: {
   data: TrendSeries[];
   note: string;
   theme: Theme;
   onSelect?: (indicatorId: string) => void;
+  title?: string;
+  interactionHint?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -208,7 +325,9 @@ export function PerformanceTrendChart({
     if (!ref.current || !data.length) return;
     const el = ref.current;
     const chart = init(el, getChartTheme(theme));
-    const periods = [...new Set(data.flatMap((series) => series.values.map((value) => value.period)))];
+    const periods = [
+      ...new Set(data.flatMap((series) => series.values.map((value) => value.period))),
+    ];
     chart.setOption({
       aria: { enabled: true, decal: { show: true } },
       tooltip: { trigger: 'axis' },
@@ -240,17 +359,30 @@ export function PerformanceTrendChart({
   }, [data, onSelect, theme]);
   return (
     <figure className="ds-chart" aria-labelledby={`${id}-title`}>
-      <figcaption id={`${id}-title`} className="ds-type-h2">Comparable indicator trends</figcaption>
-      <p>{note} Select a line to open the indicator scorecard.</p>
+      <figcaption id={`${id}-title`} className="ds-type-h2">
+        {title}
+      </figcaption>
+      <p>
+        {note} {interactionHint}
+      </p>
       {data.length ? (
         <>
           <div ref={ref} className="ds-chart-plot" aria-hidden="true" />
           <details>
             <summary>Show trend data</summary>
-            <ul>{data.map((series) => <li key={series.indicator_id}>{series.indicator_id}: {series.values.map((value) => `${value.period} ${value.achievement}%`).join(', ')}</li>)}</ul>
+            <ul>
+              {data.map((series) => (
+                <li key={series.indicator_id}>
+                  {series.indicator_id}:{' '}
+                  {series.values.map((value) => `${value.period} ${value.achievement}%`).join(', ')}
+                </li>
+              ))}
+            </ul>
           </details>
         </>
-      ) : <p role="status">No comparable multi-period history is available.</p>}
+      ) : (
+        <p role="status">No comparable multi-period history is available.</p>
+      )}
     </figure>
   );
 }

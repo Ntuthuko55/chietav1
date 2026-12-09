@@ -69,7 +69,12 @@ def _header_row(
     for field, values in mapping.get("aliases", {}).items():
         aliases.setdefault(field, set()).update(values)
     reverse = {_normalise(alias): field for field, values in aliases.items() for alias in values}
-    for index, row in enumerate(rows[:40]):
+    candidates = (
+        [(int(explicit) - 1, rows[int(explicit) - 1])]
+        if explicit and 0 < int(explicit) <= len(rows)
+        else list(enumerate(rows[:40]))
+    )
+    for index, row in candidates:
         columns: dict[int, str] = {}
         for column, value in enumerate(row, start=1):
             canonical = reverse.get(_normalise(value))
@@ -87,7 +92,7 @@ def _header_row(
                 columns[column + 1] = "indicator_name"
         if explicit and index + 1 != int(explicit):
             continue
-        if mapping.get("columns"):
+        if "columns" in mapping:
             columns = {int(position): field for position, field in mapping["columns"].items()}
         if "indicator_id" in columns.values() and len(columns) >= 3:
             return index + 1, columns
@@ -173,7 +178,8 @@ def parse_workbook(path: Path, mapping: dict[str, Any] | None = None) -> dict[st
                         }
                     )
                 continue
-            found = _header_row(rows, config)
+            sheet_config = {**config, **config.get("sheet_mappings", {}).get(sheet.title, {})}
+            found = _header_row(rows, sheet_config)
             if not found:
                 layouts.append(
                     {

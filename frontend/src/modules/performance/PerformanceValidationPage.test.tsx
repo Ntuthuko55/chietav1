@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { catalogueRequest } from '../../api/client/catalogue';
 import { identityRequest } from '../../api/client/identity';
@@ -42,12 +42,18 @@ const syntheticRun = {
   measures: [],
 };
 
-function renderPage() {
+function renderPage(path = '/performance/validation') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/performance/validation']}>
-        <PerformanceValidationPage />
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/performance/validation" element={<PerformanceValidationPage />} />
+          <Route
+            path="/performance/validation-runs/:validationRunId"
+            element={<PerformanceValidationPage />}
+          />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -94,6 +100,16 @@ beforeEach(() => {
 });
 
 describe('APP validation workspace', () => {
+  it('opens the saved validation run from a notification link', async () => {
+    renderPage('/performance/validation-runs/synthetic-run-id');
+    await waitFor(() =>
+      expect(performanceRequest).toHaveBeenCalledWith('/validation-runs/synthetic-run-id'),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText('Dataset')).toHaveValue('synthetic-app-dataset'),
+    );
+  });
+
   it('does not show loading messages for unselected datasets or runs', async () => {
     vi.mocked(performanceRequest).mockResolvedValueOnce([]);
     renderPage();

@@ -306,9 +306,13 @@ def _select_kind(kind, rows, items, first_period=None, second_period=None):
 
 @router.get("/options")
 def analytics_options(actor: OnboardedActor, db: DbSession):
-    records = []
-    for origin in ("SYNTHETIC", "OPERATIONAL", "UNCLASSIFIED"):
-        records.extend(_rows(actor, db, data_origin=origin, deduplicate=False))
+    records = _rows(
+        actor,
+        db,
+        data_origins=("SYNTHETIC", "OPERATIONAL", "UNCLASSIFIED"),
+        deduplicate=False,
+        require_single_origin=False,
+    )
     versions = (
         db.scalars(
             select(DatasetVersion).where(

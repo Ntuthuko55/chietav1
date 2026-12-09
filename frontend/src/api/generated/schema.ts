@@ -3530,6 +3530,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/mfa/defer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Defer Mfa Setup */
+        post: operations["defer_mfa_setup_api_v1_auth_mfa_defer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/mfa/recovery": {
         parameters: {
             query?: never;
@@ -3558,6 +3575,23 @@ export interface paths {
         put?: never;
         /** Forgot Password */
         post: operations["forgot_password_api_v1_auth_password_forgot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset-local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Local Password */
+        post: operations["reset_local_password_api_v1_auth_password_reset_local_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4503,6 +4537,15 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** LocalPasswordResetRequest */
+        LocalPasswordResetRequest: {
+            /** Email */
+            email: string;
+            /** New Password */
+            new_password: string;
+            /** Confirm Password */
+            confirm_password: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -5262,6 +5305,57 @@ export interface components {
             header_rows?: {
                 [key: string]: number;
             };
+        };
+        /** WorkspaceDocument */
+        WorkspaceDocument: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "document" | "upload";
+            /** Name */
+            name: string;
+            /** Filename */
+            filename: string;
+            /** Version */
+            version: number | null;
+            /** Status */
+            status: string;
+            /** Owner */
+            owner: string;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Data Origin */
+            data_origin: string;
+            /** Route */
+            route: string;
+            /** Action Label */
+            action_label: string;
+        };
+        /** WorkspaceDocuments */
+        WorkspaceDocuments: {
+            /** Items */
+            items: components["schemas"]["WorkspaceDocument"][];
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
         };
     };
     responses: never;
@@ -6199,7 +6293,12 @@ export interface operations {
     };
     get_tasks_api_v1_workspace_tasks_get: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "all" | "pending" | "approved" | "rejected" | "in_progress" | "other";
+                search?: string;
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6212,9 +6311,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkspaceDocuments"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -12595,6 +12701,26 @@ export interface operations {
             };
         };
     };
+    defer_mfa_setup_api_v1_auth_mfa_defer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+        };
+    };
     use_recovery_code_api_v1_auth_mfa_recovery_post: {
         parameters: {
             query?: never;
@@ -12645,6 +12771,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_local_password_api_v1_auth_password_reset_local_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalPasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

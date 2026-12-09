@@ -32,3 +32,7 @@ export const KeyboardNavigation: Story = {
     await expect(canvas.getByRole('tabpanel', { name: 'Quality profile' })).toBeVisible();
   },
 };
+
+export const MobileKeyboard: Story = {
+  args: { tab: 'schema' },
+};

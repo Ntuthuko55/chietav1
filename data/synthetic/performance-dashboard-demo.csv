@@ -1,0 +1,17 @@
+record_id,indicator_id,indicator,programme,unit,financial_year,reporting_period,period_target,period_actual
+DEMO-001,DEMO-ENR,Participants enrolled,Demo Programme A,learners,2026/27,Q1,120,108
+DEMO-002,DEMO-COM,Course completion rate,Demo Programme B,percent,2026/27,Q1,75,72
+DEMO-003,DEMO-EMP,Work placements secured,Demo Programme C,placements,2026/27,Q1,45,49
+DEMO-004,DEMO-ACC,Accredited providers supported,Demo Programme D,providers,2026/27,Q1,18,16
+DEMO-005,DEMO-ENR,Participants enrolled,Demo Programme A,learners,2026/27,Q2,130,126
+DEMO-006,DEMO-COM,Course completion rate,Demo Programme B,percent,2026/27,Q2,76,78
+DEMO-007,DEMO-EMP,Work placements secured,Demo Programme C,placements,2026/27,Q2,48,46
+DEMO-008,DEMO-ACC,Accredited providers supported,Demo Programme D,providers,2026/27,Q2,19,20
+DEMO-009,DEMO-ENR,Participants enrolled,Demo Programme A,learners,2026/27,Q3,140,138
+DEMO-010,DEMO-COM,Course completion rate,Demo Programme B,percent,2026/27,Q3,77,79
+DEMO-011,DEMO-EMP,Work placements secured,Demo Programme C,placements,2026/27,Q3,50,53
+DEMO-012,DEMO-ACC,Accredited providers supported,Demo Programme D,providers,2026/27,Q3,20,19
+DEMO-013,DEMO-ENR,Participants enrolled,Demo Programme A,learners,2026/27,Q4,150,147
+DEMO-014,DEMO-COM,Course completion rate,Demo Programme B,percent,2026/27,Q4,78,80
+DEMO-015,DEMO-EMP,Work placements secured,Demo Programme C,placements,2026/27,Q4,52,56
+DEMO-016,DEMO-ACC,Accredited providers supported,Demo Programme D,providers,2026/27,Q4,21,22

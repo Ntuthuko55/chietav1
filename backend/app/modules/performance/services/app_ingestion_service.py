@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.modules.catalogue.models import MappingTemplateField
+from app.modules.catalogue.models import DatasetColumn, DatasetWorksheet, MappingTemplateField
 from app.modules.performance.engine import evaluate, parse_narrative, parse_workbook
 from app.modules.performance.engine.workbook_parser import ALIASES, SUMMARY_NAMES
 
@@ -22,6 +22,9 @@ def mapping_configuration(
     selected_sheet_names: list[str],
     reporting_period: str,
     source_mappings: list[dict[str, str | None]] | None = None,
+    *,
+    worksheets: list[DatasetWorksheet] | None = None,
+    columns: list[DatasetColumn] | None = None,
 ) -> dict[str, Any]:
     period = reporting_period.upper()
     if period not in {"Q1", "Q2", "Q3", "Q4"}:
@@ -68,9 +71,23 @@ def mapping_configuration(
         name for name in selected_sheet_names if name.strip().lower() in SUMMARY_NAMES
     ]
     programme_sheets = [name for name in selected_sheet_names if name not in summary_sheets]
+    sheet_mappings = {}
+    for sheet in worksheets or []:
+        confirmed = {}
+        for column in columns or []:
+            if column.worksheet_id != sheet.id:
+                continue
+            canonical = FIELD_ALIASES.get(column.canonical_field_name, column.canonical_field_name)
+            canonical = {"period_target": target_field, "period_actual": actual_field}.get(
+                canonical, canonical
+            )
+            if canonical in ALIASES:
+                confirmed[column.position] = canonical
+        sheet_mappings[sheet.sheet_name] = {"header_row": sheet.header_row, "columns": confirmed}
     return {
         "aliases": {field: sorted(values) for field, values in aliases.items()},
         "required_fields": sorted(required),
+        "sheet_mappings": sheet_mappings,
         "worksheets": {
             "selected_sheets": selected_sheet_names,
             "summary_sheets": summary_sheets,

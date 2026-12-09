@@ -106,7 +106,8 @@ describe('APP validation rules editor', () => {
     expect(await screen.findByRole('heading', { name: 'Validation rules' })).toBeInTheDocument();
     expect(screen.getByText('Eight supported APP checks')).toBeInTheDocument();
 
-    fireEvent.change(screen.getAllByLabelText('Numeric tolerance')[2], {
+    const numericTolerances = await screen.findAllByLabelText('Numeric tolerance');
+    fireEvent.change(numericTolerances[2], {
       target: { value: '0.25' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save as new draft version' }));

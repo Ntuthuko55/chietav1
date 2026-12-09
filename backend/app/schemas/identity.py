@@ -104,6 +104,20 @@ class PasswordUpdate(StrictSchema):
     confirm_password: str = Field(min_length=12, max_length=1024)
 
 
+class LocalPasswordResetRequest(StrictSchema):
+    email: str = Field(min_length=3, max_length=320)
+    new_password: str = Field(min_length=12, max_length=1024)
+    confirm_password: str = Field(min_length=12, max_length=1024)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if "@" not in normalized or normalized.startswith("@") or normalized.endswith("@"):
+            raise ValueError("Enter a valid work email address")
+        return normalized
+
+
 class AcknowledgementRequest(StrictSchema):
     policy_id: UUID
     acknowledged: bool

@@ -2,17 +2,17 @@
 
 ## Checks completed in this workspace
 
-- Synthetic generator executed: 23 files generated with 58 indicators and seed `20261203`.
-- Engine check over generated files: clean pair produced 0 findings in 3.037 seconds; discrepancy pair produced all D-01..D-12 in 3.138 seconds.
-- Backend unit suite: `36 passed, 1 skipped` (2 dependency deprecation warnings). The skipped integration journey requires `CHIETA_INTEGRATION_DATABASE_URL` for an isolated local PostgreSQL database.
-- Backend `ruff check app migrations tests` and `ruff format --check app migrations tests`: passed; 90 Python files formatted.
-- Alembic SQL-only rendering through head: passed; no database connection or migration was executed.
-- Frontend Vitest: `40 passed` across 16 files using `--configLoader runner` because the default config loader cannot access an ancestor directory in this managed workspace.
-- Frontend ESLint and TypeScript typecheck: passed.
-- Frontend production build passed with the runner config loader. Rollup emitted existing Zod annotation warnings and reported a 1.25 MB minified main JavaScript chunk.
-- JavaScript and Python licence policy gates passed for 554 frontend dependency entries and 83 installed Python distributions.
-- The OpenAPI snapshot contains the rule-set version/activation, dry-run, reconciliation filter and CSV export paths. TypeScript types were generated with the contract changes; generation reports one pre-existing operation without a 2XX response for the password-reset endpoint.
+- Backend lint and formatting: Ruff passed; all 125 Python files are formatted.
+- Backend unit tests: 66 passed. The two integration tests are skipped by the plain unit command unless isolated database URLs are supplied.
+- Isolated PostgreSQL: both integration tests passed on a fresh temporary cluster. Alembic applied the complete chain through `a6e0b4c92f31`; `alembic check` reported no model/schema drift.
+- Synthetic APP journey: uploaded and profiled the workbook; approved it as a Data Owner; confirmed that an owner cannot run validation; validated it as an analyst; checked eight rules, saved versioned results, scorecard fields and source evidence; generated PDF and XLSX exports.
+- Configured database health: read-only `SELECT 1` succeeded and reported revision `a6e0b4c92f31`. No migration was applied to that configured database.
+- Configured ClamAV health: `PING` returned `PONG`. The isolated upload tests stub scanning; clean/infected scanner acceptance is still open.
+- Frontend Vitest: 77 tests passed across 25 files. ESLint, TypeScript typecheck and production Vite build passed.
+- Browser checks: all 17 Playwright checks passed with one worker, including the authorised-record landing view, local CSV preview, responsive states, keyboard navigation and Storybook accessibility groups.
+- Storybook build passed. The managed sandbox denied parent-directory reads; it passed when run outside the sandbox.
+- Licence policy passed for 554 frontend dependency entries and 83 installed Python distributions. `npm audit --audit-level high` and `pip-audit --local` found no known vulnerabilities.
 
-## Not completed
+## Remaining acceptance work
 
-Storybook and Playwright were not run in this verification. Live PostgreSQL migration, API upload/database journey, malware scanner integration, role-permission matrix and real-data acceptance were also not run. The normal Vite command is restricted by this managed workspace; `vite build --configLoader runner` passed. See [Phase 4 status](../requirements/phase-4.md) before treating any criterion as accepted.
+The UI/UX inventory still has 39 screens without dedicated routes. The client BRD and UI/UX PDF are submitted for review, not signed acceptance. CHIETA must confirm the prototype topic, metric definitions and thresholds, data purpose, role matrix and UAT criteria. No authorised operational Q2 dataset was supplied, so no real-data prototype or business acceptance is claimed. The local scanner responded, but its approved production assignment and infected-file UAT are not verified. Production OIDC, deployment, backup/restore, monitoring, external adapters, security review and stakeholder sign-off remain open. The browser tests stub identity and performance responses; they do not constitute full authenticated browser-to-database acceptance.

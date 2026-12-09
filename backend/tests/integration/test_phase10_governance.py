@@ -73,6 +73,7 @@ def test_phase10_postgres_migrations_worker_and_access_control(monkeypatch, requ
     backend_root = Path(__file__).resolve().parents[2]
     alembic_config = Config(str(backend_root / "alembic.ini"))
     command.upgrade(alembic_config, "head")
+    command.check(alembic_config)
 
     engine = db_session.get_engine()
     with engine.connect() as connection:
@@ -127,8 +128,6 @@ def test_phase10_postgres_migrations_worker_and_access_control(monkeypatch, requ
         assert failed_run is not None and failed_run.status == "failed"
         assert "source data was not changed" in failed_run.message
         assert len(retries) == 1 and retries[0].attempt == 2
-        db.delete(retries[0])
-        db.delete(failed_run)
         db.delete(db.get(GovernanceJobDefinition, job.id))
         db.commit()
 

@@ -1,9 +1,9 @@
 # Known limitations
 
-- Original business requirements/UI specification is not included in this checkout; some phase prompts are incomplete or truncated.
-- Phase 10 database migrations and PostgreSQL integration test have not been run in the current local environment; shared Supabase remains at the reported Phase 9 revision.
+- The supplied client BRD and UI/UX PDF are submitted for review, with open decisions and acceptance thresholds still needing confirmation. Phase 9 source prompt is incomplete. The route inventory and uncovered screens are recorded in `../requirements/design-specification-review.md`.
+- The configured database responded to a read-only connectivity check at migration head `a6e0b4c92f31`. The complete migration chain and both PostgreSQL integration tests passed on isolated temporary databases. No shared/production migration or recovery drill was run.
 - Full authenticated browser E2E and role matrix are not evidenced.
-- Malware scanning must be configured; unavailable scanner leaves uploads quarantined.
+- The configured local ClamAV service responded PONG. The integration test uses a scanner stub; production scanner approval and clean/infected UAT evidence remain outstanding.
 - External connector test/sync currently records unavailable; no connector specification or credentials are approved.
 - Quality rule execution uses stored profiles and supports a limited set of rule types; raw-value, reference and period-aware checks are incomplete.
 - No configured database backup/verification/restore provider, production worker supervisor, infrastructure metrics or centralized log provider.

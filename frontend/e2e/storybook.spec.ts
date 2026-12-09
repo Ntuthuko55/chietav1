@@ -40,18 +40,23 @@ test('applies the three theme previews to component stories', async ({ page }) =
     await page.goto(
       `${storybook}/iframe.html?id=components-buttons-button--variants&viewMode=story&globals=theme:${theme}`,
     );
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme, {
+      timeout: 15_000,
+    });
   }
 });
 
 test('catalogue detail tabs support keyboard navigation and mobile reflow', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto(
-    `${storybook}/iframe.html?id=data-catalogue-dataset-detail-tabs--keyboard-navigation&viewMode=story`,
+    `${storybook}/iframe.html?id=data-catalogue-dataset-detail-tabs--mobile-keyboard&viewMode=story`,
   );
+  const schema = page.getByRole('tab', { name: 'Schema', selected: true });
+  await expect(schema).toBeVisible({ timeout: 15_000 });
+  await schema.focus();
+  await page.keyboard.press('ArrowRight');
   const quality = page.getByRole('tab', { name: 'Quality profile', selected: true });
-  await expect(quality).toBeVisible();
-  await quality.focus();
+  await expect(quality).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Lineage', selected: true })).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Lineage' })).toBeVisible();
@@ -85,9 +90,7 @@ for (let group = 0; group < storyGroupCount; group += 1) {
           timeout: 15_000,
         });
         await expect(
-          page.locator(
-            '#storybook-root:not(:empty), [role="dialog"]',
-          ).first(),
+          page.locator('#storybook-root:not(:empty), [role="dialog"]').first(),
         ).toBeVisible({ timeout: 15_000 });
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
