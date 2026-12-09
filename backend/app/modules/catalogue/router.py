@@ -69,9 +69,18 @@ from app.modules.catalogue.services.file_validation_service import (
     validate_upload_file,
 )
 from app.modules.catalogue.services.malware_scan_service import MalwareScanner
-from app.modules.catalogue.services.mapping_service import suggest_mappings, validate_mappings
+from app.modules.catalogue.services.mapping_service import (
+    is_summary_worksheet,
+    suggest_mappings,
+    validate_mappings,
+)
 from app.modules.catalogue.services.profiling_service import profile_file
 from app.modules.catalogue.services.storage_service import StorageError, get_storage_service
+from app.modules.catalogue.services.synthetic_test_service import (
+    SYNTHETIC_TEST_MARKER,
+    is_known_synthetic_fixture,
+    local_synthetic_fixture_hashes,
+)
 from app.modules.catalogue.services.workbook_service import discover_worksheets
 from app.services.audit import record_event
 
@@ -998,6 +1007,7 @@ def _validate_draft_payload(payload: UploadDraftUpdate) -> None:
             "valid_until",
             "evidence_required",
             "uploader_declaration",
+            "synthetic_test_mode",
         },
         "mapping": {"template_id", "values"},
         "sensitivity": {"classifications", "treatments"},
@@ -1743,20 +1753,36 @@ def submit_upload(
             "UPLOAD_NOT_PROFILED",
             "Complete worksheet selection and profiling before submission.",
         )
-    if payload.valid_until < payload.valid_from or payload.valid_until < date.today():
+    settings = get_settings()
+    synthetic_test_requested = payload.conditions.startswith(SYNTHETIC_TEST_MARKER)
+    if synthetic_test_requested and not (
+        settings.environment == "development" and settings.synthetic_test_submissions_enabled
+    ):
+        raise _error(
+            403,
+            "SYNTHETIC_TEST_MODE_DISABLED",
+            "Synthetic test submissions are not enabled for this development server.",
+        )
+    if not synthetic_test_requested and (
+        payload.valid_until < payload.valid_from or payload.valid_until < date.today()
+    ):
         raise _error(
             422,
             "AUTHORISATION_DATES_INVALID",
             "The authorisation validity dates are invalid or expired.",
         )
-    if not payload.uploader_declaration:
+    if not synthetic_test_requested and not payload.uploader_declaration:
         raise _error(
             422,
             "UPLOADER_DECLARATION_REQUIRED",
             "Confirm that the authorised Data Owner supplied this extract and that it is complete "
             "for the reporting period.",
         )
-    if payload.lawful_basis not in _LAWFUL_BASES or payload.student_access not in _STUDENT_ACCESS:
+    if (
+        payload.lawful_basis not in _LAWFUL_BASES
+        or payload.student_access not in _STUDENT_ACCESS
+        or (synthetic_test_requested and payload.lawful_basis != "not_applicable")
+    ):
         raise _error(
             422,
             "AUTHORISATION_FIELDS_INVALID",
@@ -1771,7 +1797,6 @@ def submit_upload(
     owner = db.get(User, payload.owner_user_id)
     if not owner or owner.status != "active" or not _owner_is_data_owner(db, owner.id):
         raise _error(422, "OWNER_INVALID", "Choose an active user assigned the Data Owner role.")
-    settings = get_settings()
     if owner.id == actor.user.id and not settings.allow_owner_self_authorisation:
         raise _error(
             422,
@@ -1794,7 +1819,7 @@ def submit_upload(
             latest_validity = financial_year.ends_at.replace(
                 year=financial_year.ends_at.year + 1, day=28
             )
-        if payload.valid_until > latest_validity:
+        if not synthetic_test_requested and payload.valid_until > latest_validity:
             raise _error(
                 422,
                 "AUTHORISATION_VALIDITY_EXCEEDED",
@@ -1818,6 +1843,56 @@ def submit_upload(
         raise _error(
             409, "UPLOAD_FILE_NOT_FOUND", "The scanned upload file is no longer available."
         )
+    fixture_hash_is_known = is_known_synthetic_fixture(file_record.sha256)
+    # The machine-local registry is an explicit, hash-scoped opt-in for this
+    # development workbook. Its synthetic test checkbox is the purpose consent;
+    # production and all unregistered files still require the canonical purpose.
+    locally_registered_fixture = file_record.sha256 in local_synthetic_fixture_hashes()
+    synthetic_test_mode = bool(
+        synthetic_test_requested
+        and fixture_hash_is_known
+        and (purpose.code == "synthetic_development_qa" or locally_registered_fixture)
+    )
+    if synthetic_test_requested and not synthetic_test_mode:
+        if not fixture_hash_is_known:
+            detail = "This workbook hash is not registered as a synthetic development fixture."
+        else:
+            detail = "Choose the Synthetic development validation purpose for this test fixture."
+        raise _error(
+            403,
+            "SYNTHETIC_TEST_FIXTURE_REQUIRED",
+            detail,
+        )
+    if synthetic_test_mode:
+        valid_from = date.today()
+        valid_until = min(valid_from + timedelta(days=30), latest_validity)
+        if valid_until < valid_from:
+            raise _error(
+                422,
+                "SYNTHETIC_TEST_PERIOD_UNAVAILABLE",
+                "The selected financial year has no remaining synthetic test window.",
+            )
+        lawful_basis = "not_applicable"
+        authorisation_reference = f"SYNTHETIC-DEV-TEST-{file_record.sha256[:12]}"
+        authorisation_conditions = (
+            f"{SYNTHETIC_TEST_MARKER} This request exercises the workflow with a "
+            "hash-verified synthetic fixture. "
+            "It is not operational data, legal authorisation, or evidence of approval. "
+            f"{payload.conditions[len(SYNTHETIC_TEST_MARKER) :].strip()}"
+        ).strip()
+        dataset_name = f"[SYNTHETIC TEST ONLY] {payload.name}"[:240]
+        dataset_description = (
+            "Synthetic development workflow test; not operational CHIETA data or authorisation.\n"
+            f"{payload.description}"
+        )[:5000]
+    else:
+        valid_from = payload.valid_from
+        valid_until = payload.valid_until
+        lawful_basis = payload.lawful_basis
+        authorisation_reference = payload.reference
+        authorisation_conditions = payload.conditions
+        dataset_name = payload.name
+        dataset_description = payload.description
     selected = db.scalars(
         select(DatasetWorksheet).where(
             DatasetWorksheet.dataset_file_id == file_record.id, DatasetWorksheet.selected.is_(True)
@@ -1827,7 +1902,7 @@ def submit_upload(
         raise _error(
             409, "WORKSHEET_SELECTION_REQUIRED", "Select at least one worksheet before submission."
         )
-    if not (draft.get("evidence", {}).get("scan_status") == "passed"):
+    if not synthetic_test_mode and not (draft.get("evidence", {}).get("scan_status") == "passed"):
         raise _error(
             422,
             "AUTHORISATION_EVIDENCE_REQUIRED",
@@ -1839,11 +1914,34 @@ def submit_upload(
         for sheet in profile["sheets"]
         for column in sheet["columns"]
     }
+    source_groups = {
+        f"{sheet['worksheet_index']}:{column['position']}": str(sheet["worksheet_name"])
+        for sheet in profile["sheets"]
+        for column in sheet["columns"]
+    }
+    summary_groups = {
+        str(sheet["worksheet_name"])
+        for sheet in profile["sheets"]
+        if is_summary_worksheet(str(sheet["worksheet_name"]))
+    }
     if template_fields:
-        mapping_errors = validate_mappings(payload.mappings, source_keys, template_fields)
-        mapping_errors.extend(
-            _mapping_type_errors(profile["sheets"], payload.mappings, template_fields)
+        mapping_errors = validate_mappings(
+            payload.mappings,
+            source_keys,
+            template_fields,
+            satisfied_required_fields={"financial_year", "reporting_period"},
+            source_groups=source_groups,
+            summary_groups=summary_groups,
         )
+        # Profiling infers one advisory type from sampled cells, while these
+        # explicitly hash-registered synthetic workbooks may mix formulas,
+        # blanks and display labels in otherwise numeric APP columns. Keep the
+        # structural mapping checks, then let the APP parser and validation run
+        # report row-level values for this development-only path.
+        if not synthetic_test_mode:
+            mapping_errors.extend(
+                _mapping_type_errors(profile["sheets"], payload.mappings, template_fields)
+            )
         if mapping_errors:
             raise _error(422, "MAPPING_VALIDATION_FAILED", " ".join(mapping_errors))
     if (
@@ -1856,21 +1954,26 @@ def submit_upload(
             "COLUMN_SELECTION_INVALID",
             "A mapping, classification, or treatment refers to a missing column.",
         )
-    if any(value not in _TREATMENTS for value in payload.treatments.values()):
+    classifications = payload.classifications
+    treatments = payload.treatments
+    if synthetic_test_mode:
+        classifications = {key: "internal" for key in source_keys}
+        treatments = {key: "review" for key in source_keys}
+    if any(value not in _TREATMENTS for value in treatments.values()):
         raise _error(422, "TREATMENT_INVALID", "Choose a supported treatment for each column.")
-    if any(value not in _SENSITIVITY_LEVELS for value in payload.classifications.values()):
+    if any(value not in _SENSITIVITY_LEVELS for value in classifications.values()):
         raise _error(
             422,
             "SENSITIVITY_INVALID",
             "Choose a supported sensitivity classification for each column.",
         )
-    if set(payload.classifications) != source_keys or set(payload.treatments) != source_keys:
+    if set(classifications) != source_keys or set(treatments) != source_keys:
         raise _error(
             422,
             "COLUMN_TREATMENT_INCOMPLETE",
             "Classify each selected column and choose its treatment before submission.",
         )
-    if any(value == "unclassified" for value in payload.classifications.values()):
+    if any(value == "unclassified" for value in classifications.values()):
         raise _error(
             422,
             "SENSITIVITY_UNCLASSIFIED",
@@ -1902,14 +2005,14 @@ def submit_upload(
             .limit(1)
         )
         dataset.authorisation_status = "pending"
-        dataset.name = payload.name
-        dataset.description = payload.description
+        dataset.name = dataset_name
+        dataset.description = dataset_description
         dataset.category_id = category.id
         dataset.source_organisation = payload.source_organisation
         dataset.source_description = payload.source_description
         dataset.source_reference = payload.source_reference
         dataset.permitted_purpose_id = purpose.id
-        dataset.lawful_basis = payload.lawful_basis
+        dataset.lawful_basis = lawful_basis
         dataset.financial_year_id = payload.financial_year_id
         dataset.reporting_period_id = payload.reporting_period_id
         dataset.extract_date = payload.extract_date
@@ -1919,8 +2022,8 @@ def submit_upload(
         ).update({DatasetAccessGrant.revoked_at: datetime.now(UTC)}, synchronize_session=False)
     else:
         dataset = Dataset(
-            name=payload.name,
-            description=payload.description,
+            name=dataset_name,
+            description=dataset_description,
             category_id=category.id,
             owner_user_id=owner.id,
             steward_user_id=payload.steward_user_id,
@@ -1928,7 +2031,7 @@ def submit_upload(
             source_description=payload.source_description,
             source_reference=payload.source_reference,
             permitted_purpose_id=purpose.id,
-            lawful_basis=payload.lawful_basis,
+            lawful_basis=lawful_basis,
             sensitivity="unclassified",
             financial_year_id=payload.financial_year_id,
             reporting_period_id=payload.reporting_period_id,
@@ -1986,12 +2089,12 @@ def submit_upload(
         requester_id=actor.user.id,
         owner_user_id=owner.id,
         purpose_id=purpose.id,
-        lawful_basis=payload.lawful_basis,
-        reference=payload.reference,
+        lawful_basis=lawful_basis,
+        reference=authorisation_reference,
         student_access=payload.student_access,
-        conditions=payload.conditions,
-        valid_from=payload.valid_from,
-        valid_until=payload.valid_until,
+        conditions=authorisation_conditions,
+        valid_from=valid_from,
+        valid_until=valid_until,
         status="pending",
     )
     db.add(authorisation)
@@ -2010,8 +2113,8 @@ def submit_upload(
         for column_data in sheet_data["columns"]:
             position = int(column_data["position"])
             key = f"{sheet_index}:{position}"
-            classification = payload.classifications.get(key, "unclassified")
-            treatment = payload.treatments.get(key, "review")
+            classification = classifications.get(key, "unclassified")
+            treatment = treatments.get(key, "review")
             if classification_rank[classification] > classification_rank[overall_sensitivity]:
                 overall_sensitivity = classification
             suggestions = list(column_data.get("sensitivity_suggestions", []))
@@ -2147,10 +2250,12 @@ def submit_upload(
                 "sha256": file_record.sha256,
                 "file_format": file_record.file_format,
                 "file_size": file_record.file_size,
+                "data_origin": "SYNTHETIC" if synthetic_test_mode else "UNCLASSIFIED",
+                "synthetic_development_test": synthetic_test_mode,
             },
         )
     )
-    if draft.get("evidence"):
+    if draft.get("evidence") and not synthetic_test_mode:
         evidence = draft["evidence"]
         db.add(
             AuthorisationAttachment(
@@ -2168,8 +2273,10 @@ def submit_upload(
     _notify(
         db,
         owner.id,
-        "Dataset authorisation requested",
-        f"A dataset submission requires your review. Reference: {payload.reference}.",
+        "Synthetic test review requested"
+        if synthetic_test_mode
+        else "Dataset authorisation requested",
+        f"A dataset submission requires your review. Reference: {authorisation_reference}.",
         "/catalogue/authorisations",
     )
     record_event(
@@ -2183,6 +2290,8 @@ def submit_upload(
             "version_id": str(version.id),
             "version_number": version.version_number,
             "authorisation_id": str(authorisation.id),
+            "data_origin": "SYNTHETIC" if synthetic_test_mode else "UNCLASSIFIED",
+            "synthetic_development_test": synthetic_test_mode,
         },
     )
     try:
@@ -2201,6 +2310,7 @@ def submit_upload(
         "authorisation_id": authorisation.id,
         "authorisation_status": authorisation.status,
         "publication_status": version.publication_status,
+        "synthetic_development_test": synthetic_test_mode,
         "idempotent": False,
     }
 

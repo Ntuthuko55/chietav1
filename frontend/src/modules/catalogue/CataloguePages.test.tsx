@@ -6,7 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { catalogueRequest, uploadCatalogueEvidence } from '../../api/client/catalogue';
 import { identityRequest } from '../../api/client/identity';
-import { CataloguePage, CatalogueUploadPage, DatasetDetailPage } from './CataloguePages';
+import {
+  CataloguePage,
+  CatalogueUploadDraftsPage,
+  CatalogueUploadPage,
+  DatasetDetailPage,
+} from './CataloguePages';
 
 vi.mock('../../app/providers/IdentityProvider', () => ({
   useIdentity: () => ({ session: { csrf_token: 'synthetic-csrf' } }),
@@ -100,7 +105,9 @@ describe('Catalogue navigation', () => {
     );
     await user.click(schema);
     await user.keyboard('{ArrowRight}');
-    expect(await screen.findByRole('tab', { name: 'Quality profile', selected: true })).toHaveFocus();
+    expect(
+      await screen.findByRole('tab', { name: 'Quality profile', selected: true }),
+    ).toHaveFocus();
     expect(screen.getByRole('tabpanel', { name: 'Quality profile' })).toHaveTextContent(
       'Business validation not yet assessed.',
     );
@@ -117,6 +124,250 @@ describe('Catalogue navigation', () => {
 });
 
 describe('Upload draft editing', () => {
+  it('applies an explicitly chosen sensitivity and treatment to every profile column', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 4,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [
+            {
+              worksheet_index: 0,
+              worksheet_name: 'Synthetic indicators',
+              columns: [
+                { position: 0, original_name: 'Indicator ID', sensitivity_suggestions: [] },
+              ],
+            },
+          ],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 1,
+          excel_error_count: 0,
+        },
+      },
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) =>
+      path === '/uploads/synthetic-upload' ? upload : [],
+    );
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=4');
+
+    await user.selectOptions(await screen.findByLabelText('Sensitivity for all columns'), 'internal');
+    await user.selectOptions(screen.getByLabelText('Treatment for all columns'), 'review');
+    await user.click(screen.getByRole('button', { name: 'Apply to all columns' }));
+
+    expect(screen.getByLabelText('Sensitivity')).toHaveValue('internal');
+    expect(screen.getByLabelText('Treatment')).toHaveValue('review');
+    expect(screen.getByText(/Applied internal and review to 1 column/)).toBeVisible();
+  });
+
+  it('explains why review submission is disabled instead of silently blocking it', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 5,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [
+            {
+              worksheet_index: 0,
+              columns: [{ position: 0, original_name: 'Indicator ID' }],
+            },
+          ],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 1,
+          excel_error_count: 0,
+        },
+      },
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) =>
+      path === '/uploads/synthetic-upload' ? upload : [],
+    );
+
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=5');
+
+    expect(await screen.findByText('Choose a dataset category.')).toBeVisible();
+    expect(screen.getByText(/1 remain unclassified/)).toBeVisible();
+    expect(screen.getByRole('button', { name: /Submit for Data Owner review/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Return to access and sensitivity' })).toBeVisible();
+  });
+
+  it('lists the signed-in uploader’s saved upload and links to its saved step', async () => {
+    vi.mocked(catalogueRequest).mockImplementation(async (path) =>
+      path === '/uploads'
+        ? [
+            {
+              id: 'synthetic-upload',
+              filename: 'synthetic.xlsx',
+              file_size: 10,
+              chunk_size: 100,
+              total_chunks: 1,
+              received_chunks: [0],
+              missing_chunks: [],
+              status: 'profiled',
+              current_step: 4,
+              expires_at: '2026-12-31T00:00:00Z',
+              worksheets: [],
+              draft_data: {},
+            },
+            {
+              id: 'submitted-upload',
+              filename: 'submitted.xlsx',
+              file_size: 10,
+              chunk_size: 100,
+              total_chunks: 1,
+              received_chunks: [0],
+              missing_chunks: [],
+              status: 'submitted',
+              current_step: 5,
+              expires_at: '2026-12-31T00:00:00Z',
+              worksheets: [],
+              draft_data: {},
+            },
+          ]
+        : [],
+    );
+
+    renderPage(<CatalogueUploadDraftsPage />, '/catalogue/drafts');
+
+    expect(await screen.findByText('synthetic.xlsx')).toBeVisible();
+    expect(screen.getByRole('link', { name: /Resume draft/ })).toHaveAttribute(
+      'href',
+      '/catalogue/upload?upload_id=synthetic-upload&step=4',
+    );
+    expect(screen.queryByText('submitted.xlsx')).not.toBeInTheDocument();
+    expect(catalogueRequest).toHaveBeenCalledWith('/uploads');
+  });
+
+  it('saves access-step fields as a server-side draft without submitting', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 4,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 1,
+          excel_error_count: 0,
+          structural_status: 'passed',
+        },
+      },
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) => {
+      if (path === '/uploads/synthetic-upload') return upload;
+      if (path === '/uploads/synthetic-upload/draft') return { saved: true };
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=4');
+
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Dataset name *' }),
+      'Synthetic APP test',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    expect(
+      await screen.findByText('Draft saved. You can return to this upload and continue later.'),
+    ).toBeVisible();
+    expect(catalogueRequest).toHaveBeenCalledWith(
+      '/uploads/synthetic-upload/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          current_step: 4,
+          draft_data: expect.objectContaining({
+            overview: expect.objectContaining({ name: 'Synthetic APP test' }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('autosaves changed upload details so a session timeout does not discard them', async () => {
+    const upload = {
+      id: 'synthetic-upload',
+      filename: 'synthetic.xlsx',
+      file_size: 10,
+      chunk_size: 100,
+      total_chunks: 1,
+      received_chunks: [0],
+      missing_chunks: [],
+      status: 'profiled',
+      current_step: 4,
+      expires_at: '2026-12-31T00:00:00Z',
+      worksheets: [],
+      draft_data: {
+        profile: {
+          sheets: [],
+          record_count: 1,
+          worksheet_count: 1,
+          column_count: 1,
+          excel_error_count: 0,
+          structural_status: 'passed',
+        },
+      },
+    };
+    vi.mocked(catalogueRequest).mockImplementation(async (path) => {
+      if (path === '/uploads/synthetic-upload') return upload;
+      if (path === '/uploads/synthetic-upload/draft') return { saved: true };
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage(<CatalogueUploadPage />, '/catalogue/upload?upload_id=synthetic-upload&step=4');
+
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Dataset name *' }),
+      'Saved without clicking',
+    );
+
+    await waitFor(
+      () =>
+        expect(catalogueRequest).toHaveBeenCalledWith(
+          '/uploads/synthetic-upload/draft',
+          expect.objectContaining({
+            method: 'PUT',
+            body: expect.objectContaining({
+              current_step: 4,
+              draft_data: expect.objectContaining({
+                overview: expect.objectContaining({ name: 'Saved without clicking' }),
+              }),
+            }),
+          }),
+        ),
+      { timeout: 3000 },
+    );
+    expect(await screen.findByText('Upload progress saved.')).toBeVisible();
+  });
+
   it('keeps a selected canonical field when mapping a profiled upload column', async () => {
     const template = {
       id: 'synthetic-app-template',

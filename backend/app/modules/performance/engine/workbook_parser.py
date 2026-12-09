@@ -10,7 +10,13 @@ from typing import Any
 from openpyxl import load_workbook
 
 ALIASES: dict[str, set[str]] = {
-    "indicator_id": {"indicator id", "indicator identifier", "indicator code", "indicator number"},
+    "indicator_id": {
+        "indicator id",
+        "indicator identifier",
+        "indicator code",
+        "indicator number",
+        "performance indicator",
+    },
     "indicator_name": {"indicator name", "indicator description", "indicator"},
     "programme": {"programme", "strategic programme", "program"},
     "category": {"category", "programme category", "subcategory"},
@@ -45,6 +51,16 @@ def _normalise(value: object) -> str:
     return re.sub(r"\s+", " ", str(value or "").strip().lower().replace("_", " "))
 
 
+def _programme_name(rows: list[tuple[Any, ...]], sheet_title: str) -> str:
+    for row in rows[:5]:
+        for value in row:
+            text = re.sub(r"\s+", " ", str(value or "").strip())
+            match = re.match(r"^programme\s+\d+\s*[:\-–]?\s*(.+)$", text, re.IGNORECASE)
+            if match:
+                return match.group(1).strip()
+    return sheet_title
+
+
 def _header_row(
     rows: list[tuple[Any, ...]], mapping: dict[str, Any]
 ) -> tuple[int, dict[int, str]] | None:
@@ -57,8 +73,18 @@ def _header_row(
         columns: dict[int, str] = {}
         for column, value in enumerate(row, start=1):
             canonical = reverse.get(_normalise(value))
+            if canonical is None and re.fullmatch(
+                r"20\d{2}/(?:\d{2}|20\d{2})", str(value or "").strip()
+            ):
+                canonical = "annual_target"
             if canonical:
                 columns[column] = canonical
+            if (
+                _normalise(value) == "performance indicator"
+                and column < len(row)
+                and row[column] in (None, "")
+            ):
+                columns[column + 1] = "indicator_name"
         if explicit and index + 1 != int(explicit):
             continue
         if mapping.get("columns"):
@@ -189,7 +215,7 @@ def parse_workbook(path: Path, mapping: dict[str, Any] | None = None) -> dict[st
                 source_row = rows[row_index - 1]
                 if not any(value is not None for value in source_row):
                     continue
-                record: dict[str, Any] = {"programme": sheet.title}
+                record: dict[str, Any] = {"programme": _programme_name(rows, sheet.title)}
                 record_evidence: dict[str, dict[str, Any]] = {}
                 for column, field in columns.items():
                     cell = sheet.cell(row_index, column)
@@ -242,6 +268,7 @@ def parse_workbook(path: Path, mapping: dict[str, Any] | None = None) -> dict[st
                 excluded_labels = {
                     "total",
                     "subtotal",
+                    "baseline",
                     "programme total",
                     "category total",
                     "grand total",

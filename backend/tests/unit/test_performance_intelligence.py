@@ -1,6 +1,8 @@
 from decimal import Decimal
 from types import SimpleNamespace
+from uuid import uuid4
 
+from app.modules.performance.intelligence_api import _rows
 from app.modules.performance.services.intelligence import aggregate, classify
 
 
@@ -23,6 +25,33 @@ RULES = [
     _rule("nil-achievement", 0, 0.0001, 3),
     _rule("future-target", None, None, 4),
 ]
+
+
+def test_dashboard_rows_apply_authorisation_in_one_query_without_per_record_checks():
+    class Result:
+        def all(self):
+            return []
+
+    class Database:
+        statement = None
+
+        def execute(self, statement):
+            self.statement = statement
+            return Result()
+
+        def scalar(self, *_args, **_kwargs):
+            raise AssertionError("dashboard row loading must not authorize records one by one")
+
+    db = Database()
+    actor = SimpleNamespace(
+        user=SimpleNamespace(id=uuid4()),
+        permissions=frozenset({"performance:read"}),
+    )
+
+    assert _rows(actor, db, data_origin="SYNTHETIC") == []
+    compiled = db.statement.compile()
+    assert str(compiled).count("EXISTS") >= 1
+    assert "highly_restricted" in compiled.params.values()
 
 
 def _row(

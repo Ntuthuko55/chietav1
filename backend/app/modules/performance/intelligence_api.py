@@ -10,12 +10,18 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from openpyxl import Workbook
-from sqlalchemy import select
+from sqlalchemy import and_, false, or_, select, true
 
 from app.api.dependencies import Actor, DbSession, OnboardedActor
 from app.api.v1.auth import onboarded_csrf_actor
 from app.models.identity import Role, User, UserRole
-from app.modules.catalogue.models import Dataset, DatasetAuthorisation, DatasetVersion
+from app.modules.catalogue.models import (
+    DataOwnerAssignment,
+    Dataset,
+    DatasetAccessGrant,
+    DatasetAuthorisation,
+    DatasetVersion,
+)
 from app.modules.performance.models import (
     AppIngestionRun,
     AppPerformanceRecord,
@@ -82,12 +88,70 @@ def _rows(
 ) -> list[AppPerformanceRecord]:
     if not ({"performance:read", "app.records.read"} & actor.permissions):
         raise _error("PERMISSION_DENIED", "You do not have access to performance records.", 403)
+    today = date.today()
+    authorised = (
+        select(DatasetAuthorisation.id)
+        .where(
+            DatasetAuthorisation.dataset_id == Dataset.id,
+            DatasetAuthorisation.purpose_id == Dataset.permitted_purpose_id,
+            DatasetAuthorisation.status.in_(("approved", "approved_with_conditions")),
+            DatasetAuthorisation.valid_from <= today,
+            DatasetAuthorisation.valid_until >= today,
+        )
+        .exists()
+    )
+    access_paths = []
+    if "datasets:upload" in actor.permissions:
+        access_paths.extend(
+            (
+                Dataset.owner_user_id == actor.user.id,
+                Dataset.created_by == actor.user.id,
+                Dataset.steward_user_id == actor.user.id,
+            )
+        )
+    if "datasets:authorize" in actor.permissions:
+        access_paths.append(
+            select(DataOwnerAssignment.id)
+            .where(
+                DataOwnerAssignment.dataset_id == Dataset.id,
+                DataOwnerAssignment.user_id == actor.user.id,
+                DataOwnerAssignment.active.is_(True),
+            )
+            .exists()
+        )
+    can_access = or_(
+        *(access_paths or [false()]),
+        true() if "datasets:view_approved" in actor.permissions else false(),
+    )
+    active_grant = (
+        select(DatasetAccessGrant.id)
+        .where(
+            DatasetAccessGrant.dataset_id == Dataset.id,
+            DatasetAccessGrant.user_id == actor.user.id,
+            DatasetAccessGrant.purpose_id == Dataset.permitted_purpose_id,
+            DatasetAccessGrant.revoked_at.is_(None),
+            DatasetAccessGrant.valid_from <= today,
+            DatasetAccessGrant.valid_until >= today,
+        )
+        .exists()
+    )
+    # Match _can_view_dataset in SQL so dashboard loading does not issue one or
+    # more authorization queries for every performance record returned.
+    visible_dataset = and_(
+        Dataset.archived_at.is_(None),
+        Dataset.authorisation_status.in_(("approved", "approved_with_conditions")),
+        authorised,
+        or_(
+            Dataset.sensitivity != "highly_restricted",
+            and_(active_grant, can_access),
+        ),
+    )
     stmt = (
         select(AppPerformanceRecord, AppIngestionRun, Dataset, DatasetVersion)
         .join(AppIngestionRun, AppIngestionRun.id == AppPerformanceRecord.ingestion_run_id)
         .join(Dataset, Dataset.id == AppIngestionRun.dataset_id)
         .join(DatasetVersion, DatasetVersion.id == AppPerformanceRecord.source_dataset_version_id)
-        .where(Dataset.archived_at.is_(None))
+        .where(visible_dataset)
     )
     if financial_year:
         stmt = stmt.where(AppPerformanceRecord.financial_year == financial_year)
@@ -106,8 +170,6 @@ def _rows(
     latest = {}
     visible_rows = []
     for row, _run, dataset, _version in found:
-        if not _can_view_dataset(db, actor, dataset):
-            continue
         if not deduplicate:
             visible_rows.append(row)
             continue

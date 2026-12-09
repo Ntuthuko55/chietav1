@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from sqlalchemy import create_engine, inspect
 
 from app.db.base import Base
@@ -18,6 +19,7 @@ from app.modules.performance.engine import evaluate, parse_narrative, parse_work
 from app.modules.performance.engine.calculations import calculate
 from app.modules.performance.engine.validation import BASELINE_RULES
 from app.modules.performance.schemas import ValidationRuleSetVersionInput
+from app.modules.performance.services.app_ingestion_service import mapping_configuration
 from app.scripts import generate_synthetic_app as generator
 
 
@@ -151,6 +153,76 @@ def test_decimal_calculations_preserve_missing_and_zero_denominator_states() -> 
     assert missing["calculated_variance"] is None
     assert zero["state"] == "zero_denominator"
     assert zero["calculated_achievement_percentage"] is None
+
+
+def test_q2_dashboard_workbook_headers_are_parsed_without_reshaping(tmp_path: Path) -> None:
+    path = tmp_path / "performance_dashboard_q2.xlsx"
+    workbook = Workbook()
+    summary = workbook.active
+    summary.title = "Dashboard"
+    summary.cell(1, 1, "CHIETA STRATEGIC PROGRAMMES BASELINE PERFORMANCE DASHBOARD")
+    summary.cell(5, 1, "PROGRAMME NUMBER")
+    detail = workbook.create_sheet("2")
+    detail.cell(2, 1, "PROGRAMME 2: RESEARCH AND SKILLS PLANNING")
+    headers = [
+        "Performance Indicator",
+        None,
+        "2026/27",
+        "Six Monthly Target",
+        "Six Monthly Actual",
+        "Q2 Target",
+        "Q2 Actual",
+    ]
+    for column, value in enumerate(headers, 1):
+        detail.cell(4, column, value)
+    detail.cell(5, 3, "Target")
+    values = ["2.1", "Track and Trace learners in the sector", 10, 4, 3, 2, 1]
+    for column, value in enumerate(values, 1):
+        detail.cell(6, column, value)
+    workbook.save(path)
+    workbook.close()
+
+    configuration = {
+        "aliases": {"indicator_name": ["Column 2"]},
+        "required_fields": ["indicator_id", "indicator_name", "annual_target"],
+        "worksheets": {
+            "selected_sheets": ["Dashboard", "2"],
+            "summary_sheets": ["Dashboard"],
+            "programme_sheets": ["2"],
+        },
+    }
+    parsed = parse_workbook(path, configuration)
+
+    assert len(parsed["records"]) == 1
+    record = parsed["records"][0]
+    assert record["indicator_id"] == "2.1"
+    assert record["indicator_name"] == "Track and Trace learners in the sector"
+    assert record["annual_target"] == 10
+    assert record["q2_target"] == 2
+    assert record["q2_actual"] == 1
+    assert record["programme"] == "RESEARCH AND SKILLS PLANNING"
+    assert record["source"]["cells"]["q2_actual"]["cell_address"] == "G6"
+
+
+def test_mapping_configuration_routes_wide_period_aliases_to_their_own_quarters() -> None:
+    fields = [
+        SimpleNamespace(
+            canonical_field="period_target",
+            aliases=["target", "Q1 Target", "Q2 Target"],
+            required=True,
+        ),
+        SimpleNamespace(
+            canonical_field="period_actual",
+            aliases=["actual", "Q1 Actual", "Q2 Actual"],
+            required=True,
+        ),
+    ]
+    config = mapping_configuration(fields, ["Dashboard", "2"], "Q2")
+
+    assert "Q1 Target" in config["aliases"]["q1_target"]
+    assert "Q2 Target" in config["aliases"]["q2_target"]
+    assert "Q1 Actual" in config["aliases"]["q1_actual"]
+    assert "Q2 Actual" in config["aliases"]["q2_actual"]
 
 
 def test_rule_configuration_controls_severity_blocking_tolerance_and_enablement(

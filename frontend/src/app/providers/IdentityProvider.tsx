@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   identityRequest,
   type AuthSession,
@@ -30,22 +31,34 @@ interface MfaEnrollment {
 const IdentityContext = createContext<IdentityContextValue | null>(null);
 
 export function IdentityProvider({ children }: PropsWithChildren) {
+  const queryClient = useQueryClient();
   const [session, setSession] = useState<AuthSession | null>(null);
   const [status, setStatus] = useState<IdentityContextValue['status']>('loading');
   const [error, setError] = useState<string | null>(null);
+  const sessionRequest = useRef<Promise<AuthSession | null> | null>(null);
 
   const reload = useCallback(async () => {
+    if (!sessionRequest.current) {
+      sessionRequest.current = (async () => {
+        try {
+          const result = await identityRequest<AuthSession>('/auth/session');
+          setSession(result);
+          setStatus(result.status);
+          setError(null);
+          return result;
+        } catch {
+          setSession(null);
+          setStatus('unavailable');
+          setError('The identity service is unavailable. Check the API and database, then retry.');
+          return null;
+        }
+      })();
+    }
+    const request = sessionRequest.current;
     try {
-      const result = await identityRequest<AuthSession>('/auth/session');
-      setSession(result);
-      setStatus(result.status);
-      setError(null);
-      return result;
-    } catch {
-      setSession(null);
-      setStatus('unavailable');
-      setError('The identity service is unavailable. Check the API and database, then retry.');
-      return null;
+      return await request;
+    } finally {
+      if (sessionRequest.current === request) sessionRequest.current = null;
     }
   }, []);
 
@@ -59,10 +72,16 @@ export function IdentityProvider({ children }: PropsWithChildren) {
         method: 'POST',
         body: { email, password, remember_device: rememberDevice },
       });
+      // Preserve the public capabilities response fetched on the sign-in page.
+      // Clear private cached data so a previous account's results cannot leak
+      // into the newly authenticated session.
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== 'public-status',
+      });
       await reload();
       return result;
     },
-    [reload],
+    [queryClient, reload],
   );
 
   const verifyMfa = useCallback(
@@ -129,8 +148,9 @@ export function IdentityProvider({ children }: PropsWithChildren) {
     }).catch(() => undefined);
     setSession(null);
     setStatus('anonymous');
+    queryClient.clear();
     window.location.assign('/login');
-  }, [session?.csrf_token]);
+  }, [queryClient, session?.csrf_token]);
 
   const value = useMemo(
     () => ({

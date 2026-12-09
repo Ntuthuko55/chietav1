@@ -35,8 +35,8 @@ def database_engine_config(value: str) -> tuple[str, dict[str, object]]:
     query = dict(url.query)
     sslmode = str(query.pop("sslmode", "")).lower()
     # pg8000 applies ``timeout`` to socket reads as well as connection setup.
-    # A short PostgreSQL URL connect_timeout therefore must not become a
-    # five-second ceiling for every query response.
+    # Keep a minimum socket timeout so remote databases resuming after idle
+    # periods do not cause submission requests to fail prematurely.
     connect_timeout = query.pop("connect_timeout", 30)
     socket_timeout = max(int(connect_timeout), 30)
     query.pop("prepare_threshold", None)
@@ -58,9 +58,9 @@ def get_engine() -> Engine:
     return create_engine(
         url,
         pool_pre_ping=True,
-        pool_size=3,
-        max_overflow=2,
-        pool_timeout=5,
+        pool_size=get_settings().database_pool_size,
+        max_overflow=get_settings().database_pool_overflow,
+        pool_timeout=get_settings().database_pool_timeout_seconds,
         pool_recycle=900,
         hide_parameters=True,
         connect_args=connect_args,

@@ -75,6 +75,25 @@ def _row_is_empty(values: Iterable[object]) -> bool:
     return all(value is None or (isinstance(value, str) and not value.strip()) for value in values)
 
 
+def _row_is_subheader(values: Iterable[object]) -> bool:
+    labels = {
+        "target",
+        "annual target",
+        "actual",
+        "variance",
+        "status",
+        "achieved",
+        "% achieved",
+        "percentage achieved",
+    }
+    populated = [
+        " ".join(str(value).strip().casefold().split())
+        for value in values
+        if value is not None and str(value).strip()
+    ]
+    return bool(populated) and all(value in labels for value in populated)
+
+
 def _hash_value(value: object, key: bytes) -> str:
     encoded = f"{type(value).__name__}:{_as_string(value)}".encode("utf-8", "replace")
     return hmac.new(key, encoded, hashlib.sha256).hexdigest()
@@ -156,6 +175,8 @@ def _profile_rows(
         padded_cells = list(cells) + [None] * max(0, width - len(cells))
         if _row_is_empty(padded):
             blank_rows += 1
+            continue
+        if _row_is_subheader(padded):
             continue
         record_count += 1
         for index in range(width):
@@ -244,7 +265,7 @@ def _profile_rows(
         second_cells = iter(cell_rows_factory())
         for row_number, values in enumerate(rows_factory(), start=1):
             cells = next(second_cells, [])
-            if row_number <= header_row or _row_is_empty(values):
+            if row_number <= header_row or _row_is_empty(values) or _row_is_subheader(values):
                 continue
             padded = list(values) + [None] * max(0, width - len(values))
             padded_cells = list(cells) + [None] * max(0, width - len(cells))

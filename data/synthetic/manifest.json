@@ -1,0 +1,142 @@
+{
+  "manifest_version": 1,
+  "generated_by": "backend.app.scripts.generate_synthetic_app",
+  "indicator_count": 58,
+  "seed": 20261203,
+  "data_origin": "SYNTHETIC",
+  "notice": "Synthetic development and demonstration files; not CHIETA operational records.",
+  "files": [
+    {
+      "path": "app/synthetic_app_2025_26.xlsx",
+      "sha256": "584fb36cae0739d12774588eaef495b67982cf1f129fd6e94d7804e6a87d1464",
+      "size_bytes": 14896,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "app/synthetic_app_2026_27_q1.xlsx",
+      "sha256": "2e36d6d17de9de8006b978aae2b2270ba52bab2be86c60bcad016fd343c10e38",
+      "size_bytes": 14013,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "app/synthetic_app_2026_27_q2.xlsx",
+      "sha256": "514a9d9994c88d183458b6ca0287b87c90c5b0773b1cd50df34a4125e012960a",
+      "size_bytes": 14446,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "app/synthetic_app_2026_27_q3.xlsx",
+      "sha256": "f7f0b2c42be9e8fe0266773d2d287b2086806e3d93a992860f9bd5fe7cb12320",
+      "size_bytes": 14687,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "app/synthetic_app_2026_27_q4.xlsx",
+      "sha256": "78f971755bd101c0f15187b916817fe299e1d3cfb20fc0b75a5419dcd4f1071d",
+      "size_bytes": 14860,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "app/synthetic_indicator_register.xlsx",
+      "sha256": "ec7ce28a959218ada0ebf44c132dd50054ee427e5fe9220f9cf749ae22b98a6d",
+      "size_bytes": 6975,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "app/synthetic_quarterly_targets.xlsx",
+      "sha256": "fdbe305c0038427cdb5ebebb331dc20cc47114272169b87175517f5e5e5f1b75",
+      "size_bytes": 6550,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "narratives/synthetic_q1_performance_narrative.docx",
+      "sha256": "8494647810390342cb383e9978ac17d9e7a878545ba96b345673eaf56b389345",
+      "size_bytes": 1364,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "narratives/synthetic_q2_performance_narrative.docx",
+      "sha256": "c30103d2804d58a2adebcf4d66bbb913c8d989d0770b3c427e3e07732ab54b3d",
+      "size_bytes": 1385,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "narratives/synthetic_q3_performance_narrative.docx",
+      "sha256": "5fd169de45223964dc0c2c2e89267582c6db89d10bc65c8b7a2e6a336c0309d9",
+      "size_bytes": 1359,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "narratives/synthetic_q4_performance_narrative.docx",
+      "sha256": "47b6b84d303314de28c9b89e50cd540cb69c508f9144a8bd9f7131814d86105c",
+      "size_bytes": 1359,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "reference/app_qpr_mapping_template_v1.json",
+      "sha256": "fc1c3bc34a88ae6dd23f045dd340d622c82827794d73c36ad7bec61100f29926",
+      "size_bytes": 1244,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "reference/synthetic_data_dictionary.xlsx",
+      "sha256": "a2616f332a53546e7f5e1eb3218c6f34a41dd6922a4204b194e90ef40cc61803",
+      "size_bytes": 5509,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "reference/synthetic_financial_years.csv",
+      "sha256": "1e22d647daf82ef8c330d27c4204f9d08dfb8b04dac5bb47ca8fda214d61ec8f",
+      "size_bytes": 130,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "reference/synthetic_programmes.csv",
+      "sha256": "237e59b5a249ea1b5916e330b3ab0595667209732f770835ff9fd767e839dbe0",
+      "size_bytes": 217,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "reference/synthetic_reporting_periods.csv",
+      "sha256": "7b015b9b59b90284350a0a2693a12db77749c470ec2678785bf755e6b68802b2",
+      "size_bytes": 156,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "validation/synthetic_app_clean.xlsx",
+      "sha256": "75132364a44b015f063c2998eae50b39423ca57a2cbba59f4736982ef3603c8f",
+      "size_bytes": 14383,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "validation/synthetic_app_clean_q2_narrative.docx",
+      "sha256": "abe913f6d0a1ee4e6eaab53ee07d3805cfd9b54190d3a71ec5fe09768dfc01cb",
+      "size_bytes": 1358,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "validation/synthetic_app_duplicate_indicators.xlsx",
+      "sha256": "ff54879e1a31c30bd389b3f9e1721f3777143d9f005d2def0af26b65bd3741b8",
+      "size_bytes": 14381,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "validation/synthetic_app_invalid_values.xlsx",
+      "sha256": "1b5a8d218226771590d7bba925fc22ec619e9f146b2e9907e159b189489065f3",
+      "size_bytes": 14400,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "validation/synthetic_app_layout_changes.xlsx",
+      "sha256": "5245df2f6aa82941e5f8eefe9a7fa18084be7df9895c52cbb39327c6a9f1d725",
+      "size_bytes": 14397,
+      "data_origin": "SYNTHETIC"
+    },
+    {
+      "path": "validation/synthetic_app_missing_indicators.xlsx",
+      "sha256": "9b260fd9ce2ff893dadb7df555ba8f1a99655eb9ae5ff5dc4191dafad87ef5e7",
+      "size_bytes": 14308,
+      "data_origin": "SYNTHETIC"
+    }
+  ]
+}

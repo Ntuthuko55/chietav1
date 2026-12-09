@@ -10,6 +10,7 @@ import { ProtectedRoute, PendingMfaRoute } from './ProtectedRoute';
 import {
   AuthorisationQueuePage,
   CataloguePage,
+  CatalogueUploadDraftsPage,
   CatalogueUploadPage,
   CollectionsPage,
   DatasetDetailPage,
@@ -76,6 +77,7 @@ export const router = createBrowserRouter([
           { path: 'settings/security', element: <ProfileSettingsPage security /> },
           { path: 'notifications', element: <NotificationCentrePage /> },
           { path: 'catalogue', element: <CataloguePage /> },
+          { path: 'catalogue/drafts', element: <CatalogueUploadDraftsPage /> },
           { path: 'catalogue/upload', element: <CatalogueUploadPage /> },
           { path: 'catalogue/authorisations', element: <AuthorisationQueuePage /> },
           { path: 'catalogue/mine', element: <MyDatasetsPage /> },

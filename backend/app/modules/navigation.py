@@ -105,6 +105,15 @@ NAVIGATION = (
                 status="implemented",
             ),
             _item(
+                "my-upload-drafts",
+                "B-04",
+                "My upload drafts",
+                "/catalogue/drafts",
+                "FileText",
+                "datasets:upload",
+                status="implemented",
+            ),
+            _item(
                 "authorisation-requests",
                 "B-09",
                 "Authorisation requests",
