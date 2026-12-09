@@ -697,7 +697,9 @@ export function PerformanceValidationPage() {
         {datasetId && runs.data?.length === 0 && (
           <p className="app-empty-note">This dataset has no saved validation runs yet.</p>
         )}
-        {run.isPending && <p role="status">Loading saved validation results…</p>}
+        {activeRunId && run.isPending && (
+          <p role="status">Loading saved validation results…</p>
+        )}
         {run.error && (
           <p className="app-inline-error" role="alert">
             {errorMessage(run.error)}
